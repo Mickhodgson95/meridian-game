@@ -533,15 +533,14 @@ function panel() {
     if (h === "Attack") {
       const support = i == null ? null : attackSupport(g, i, true, near);
       t +=
+        btn("fortify", "Move to fortification", true) +
         a +
         (j != null
           ? Array.from({ length: Math.min(3, support.available) }, (_, x) =>
               btn("dice-" + (x + 1), "Roll " + (x + 1), true),
             ).join("") ||
             "<p>Choose another source with at least two troops.</p>"
-          : "") +
-        "<hr>" +
-        btn("fortify", "Move to fortification", true);
+          : "");
     }
     if (h === "Occupy")
       t +=
@@ -559,11 +558,7 @@ function panel() {
   }
   if (dice && h !== "Fortify")
     t +=
-      '<div class="results"><small>Last roll · ' +
-      title(dice[2]) +
-      " → " +
-      title(dice[3]) +
-      "</small>" +
+      '<div class="results">' +
       dice
         .slice(0, 2)
         .map(
