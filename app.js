@@ -1,6 +1,6 @@
 import { tradeValue, tradeOptions } from "./cards.js";
 import { adjust, limits, attackSupport } from "./troops.js?v=hand-1";
-import { drawBoard, cardArt } from "./board.js?v=palette-1";
+import { drawBoard, cardArt } from "./board.js?v=attack-view-1";
 import { sites, near, zones, bonus } from "./map.js?v=photo-1";
 navigator.serviceWorker?.register("./sw.js");
 const $ = (s) => document.querySelector(s),
@@ -38,10 +38,6 @@ const color = (p) =>
           g.colors[p]
         ],
   title = (x) => sites[x]?.[0],
-  card = (x) =>
-    x >= 42
-      ? "★ Wild"
-      : ["Infantry", "Cavalry", "Artillery"][x % 3] + " · " + title(x),
   mine = () => g.turn === g.p;
 function flash(t) {
   let o = $("output");
@@ -370,7 +366,15 @@ mobileZoom.addEventListener("change", () => {
 });
 function board() {
   const m = $(".map");
-  m.innerHTML = drawBoard(sites, g, color, i, j, zoom);
+  const attacking = i != null && (g.phase === "Attack" || g.phase === "Occupy");
+  const targets = attacking
+    ? new Set(
+        mine() && attackSupport(g, i, true, near).available > 0
+          ? near[i].filter((x) => g.o[x] !== g.p && (j == null || x === j))
+          : [],
+      )
+    : null;
+  m.innerHTML = drawBoard(sites, g, color, i, j, zoom, targets);
   highlightBonus();
   m.scrollTo(...scroll);
   let start;
@@ -649,6 +653,9 @@ function highlightBonus() {
   }
   return owned;
 }
+function cardFace(x) {
+  return `<strong>${x >= 42 ? "Wild" : title(x)}</strong>${cardArt(x, sites)}<span>${x >= 42 ? "Any unit" : ["Infantry", "Cavalry", "Artillery"][x % 3]}</span>`;
+}
 function cards() {
   const tray = $(".hand"),
     hand = g.cards[g.p],
@@ -676,7 +683,7 @@ function cards() {
   }
   const offset = tray.querySelector(".deck")?.scrollLeft ?? 0;
   tray.innerHTML = `<div class="row"><strong>My cards · ${hand.length}</strong><small>${redeem ? selected.length + " / 3 selected" : ""}</small></div>
- <div class="deck">${hand.map((x) => `<button class="gameCard" data-op="card-${x}" aria-pressed="${selected.includes(x)}" ${options.has(x) ? "" : "disabled"}><strong>${x >= 42 ? "Wild" : title(x)}</strong>${cardArt(x, sites)}<span>${x >= 42 ? "Any unit" : ["Infantry", "Cavalry", "Artillery"][x % 3]}</span></button>`).join("")}</div>
+ <div class="deck">${hand.map((x) => `<button class="gameCard" data-op="card-${x}" aria-pressed="${selected.includes(x)}" ${options.has(x) ? "" : "disabled"}>${cardFace(x)}</button>`).join("")}</div>
  <div class="redeem" aria-live="polite">${action}</div>
 `;
   tray.querySelector(".deck").scrollLeft = offset;
@@ -828,6 +835,7 @@ document.onpointerdown = (e) => {
   let el = e.target.closest("[data-p]");
   if (!el || ["Roll", "Setup"].includes(g.phase)) return;
   let p = +el.dataset.p;
+  const matches = tradeOptions(g.cards[p], []);
   tip.innerHTML =
     "<h2>" +
     g.names[p] +
@@ -838,7 +846,7 @@ document.onpointerdown = (e) => {
     " armies<small>" +
     g.cards[p].length +
     " cards</small>" +
-    g.cards[p].map(card).join("<br>");
+    `<div class="deck">${g.cards[p].map((x) => `<div class="gameCard${matches.has(x) ? " inSet" : ""}">${cardFace(x)}</div>`).join("")}</div>`;
   tip.hidden = false;
 };
 document.onpointerup =

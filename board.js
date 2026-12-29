@@ -97,7 +97,7 @@ const compass = Array.from(
   (_, k) =>
     `<path transform="rotate(${45 * k})" d="M-6 0L0 -${k % 2 ? 28 : 43}L6 0Z" fill="#563c28"/><path transform="rotate(${45 * k})" d="M0 0V-${k % 2 ? 28 : 43}L6 0Z" fill="#f9e6bb"/>`,
 ).join("");
-export function drawBoard(sites, g, color, i, j, zoom) {
+export function drawBoard(sites, g, color, i, j, zoom, targets) {
   const lands = [],
     routes = [],
     markers = [],
@@ -109,6 +109,8 @@ export function drawBoard(sites, g, color, i, j, zoom) {
       `<path id="region${x}" d="${paths[x]}" fill="${palette[zone]}" stroke="#493926" stroke-width="1.8"/><clipPath id="clip${x}"><use href="#region${x}"/></clipPath><g class="land" data-x="${x}" clip-path="url(#clip${x})"><use href="#region${x}" style="fill:transparent" pointer-events="all"/><path d="${paths[x]}" fill="url(#wash)" stroke="${g.o[x] < 0 ? "#594736" : owner}" stroke-width="${g.o[x] < 0 ? 2 : 8}"/><path d="${paths[x]}" fill="none" stroke="#40352a" stroke-width="1.6"/></g>`,
     );
     for (const y of edges) {
+      const neighbor = i === x ? y : i === y ? x : null;
+      if (targets && neighbor != null && !targets.has(neighbor)) continue;
       const [, c, d] = sites[y],
         path =
           {
@@ -125,9 +127,9 @@ export function drawBoard(sites, g, color, i, j, zoom) {
       routes.push(
         `<path data-route="${x}-${y}" d="${path}" fill="none" stroke="#483725" stroke-width="2.4" stroke-dasharray="2 4"/>`,
       );
-      if (i === x || i === y)
+      if (neighbor != null)
         focus.push(
-          `<path d="${path}" fill="none" stroke="#172a35" stroke-width="3" stroke-dasharray="4 4"/>`,
+          `<path data-focus="${neighbor}" d="${path}" fill="none" stroke="#172a35" stroke-width="3" stroke-dasharray="4 4"/>`,
         );
     }
     const words = name.split(" "),
