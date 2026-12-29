@@ -115,9 +115,9 @@ setInterval(() => {
 }, 2200);
 function render() {
   if ($(".map")) scroll = [$(".map").scrollLeft, $(".map").scrollTop];
-  main.innerHTML = `<header><img src="./192.png"><strong>MERIDIAN</strong><nav>${who ? (g ? btn("home", "My games") + btn("chatOpen", "Group chat") + btn("rules", "Rules") : who + btn("logout", "Sign out")) : ""}</nav></header>`;
+  main.innerHTML = `<header><img src="./192.png"><strong>RISK</strong><nav>${who ? (g ? btn("home", "My games") + btn("chatOpen", "Group chat") + btn("rules", "Rules") : who + btn("logout", "Sign out")) : ""}</nav></header>`;
   if (!who) {
-    main.innerHTML += `<div class=hero><div class=globe><small>World command &nbsp; / &nbsp; 02–06 players</small><h1>Take the map.<br>Hold the world.</h1></div><section><small>Command access</small><h2>Online multiplayer</h2><form id=auth><label for=user>Username</label><input id=user autocomplete=username placeholder="3–18 letters, digits, _ or -" required><label for=pass>Password</label><input id=pass autocomplete=current-password type=password placeholder="10 or more characters" required><div class=row><button class=hot value=login>Sign in</button><button value=register>Create account</button></div></form><p>Use your Meridian account to resume on any device.</p></section></div>`;
+    main.innerHTML += `<div class=hero><div class=globe><small>World command &nbsp; / &nbsp; 02–06 players</small><h1>Take the map.<br>Hold the world.</h1></div><section><small>Command access</small><h2>Online multiplayer</h2><form id=auth><label for=user>Username</label><input id=user autocomplete=username placeholder="3–18 letters, digits, _ or -" required><label for=pass>Password</label><input id=pass autocomplete=current-password type=password placeholder="10 or more characters" required><div class=row><button class=hot value=login>Sign in</button><button value=register>Create account</button></div></form><p>Use your Risk account to resume on any device.</p></section></div>`;
     return;
   }
   if (!g) {
