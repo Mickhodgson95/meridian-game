@@ -155,9 +155,17 @@ form input {
 }
 .grid {
   display: grid;
-  grid-template-columns: 1fr 320px;
+  grid-template-columns: clamp(274px, 21vw, 320px) minmax(0, 1fr);
+  align-items: start;
   gap: 16px;
   margin: 16px 0;
+}
+.grid.withChat {
+  grid-template-columns: clamp(274px, 21vw, 320px) minmax(0, 1fr) clamp(
+      260px,
+      19vw,
+      320px
+    );
 }
 .grid > * {
   min-width: 0;
@@ -233,6 +241,7 @@ svg text {
 }
 @media (max-width: 950px) {
   .grid,
+  .grid.withChat,
   .hero {
     grid-template-columns: 1fr;
   }
@@ -256,6 +265,9 @@ svg text {
   }
   .map {
     max-height: 48dvh;
+  }
+  .boardArea {
+    order: -1;
   }
   .grid {
     gap: 8px;
@@ -288,7 +300,7 @@ svg text {
     max-width: 1920px;
   }
   .map {
-    max-height: max(72vh, min(57.3vw - 204px, 970px));
+    max-height: none;
   }
 }
 .troop-editor .row {
@@ -517,4 +529,42 @@ button.gameCard[aria-pressed="true"] {
 nav [aria-expanded="true"] {
   color: var(--lime);
   border-color: var(--lime);
+}
+
+@media (pointer: fine), (pointer: none) {
+  .boardArea .tools {
+    display: none;
+  }
+  .map {
+    max-height: none;
+    touch-action: auto;
+    cursor: default;
+    overflow: hidden;
+  }
+}
+@media (min-width: 951px) {
+  main:has(.map) {
+    padding-inline: clamp(12px, 1.4vw, 28px);
+  }
+  .grid .panel,
+  .grid #roomChat {
+    padding: 16px;
+  }
+  .grid .sidebar {
+    position: sticky;
+    top: 12px;
+  }
+}
+@media (min-width: 951px) and (max-width: 1199px) {
+  .grid.withChat {
+    grid-template-columns: 252px minmax(0, 1fr) 228px;
+    gap: 8px;
+  }
+  .grid.withChat .panel,
+  .grid.withChat #roomChat {
+    padding: 10px;
+  }
+}
+.hero #roomChat {
+  margin-top: 12px;
 }

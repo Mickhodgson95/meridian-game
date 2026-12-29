@@ -150,9 +150,15 @@ document.addEventListener("pointerdown", (e) => {
   releaseStep();
   button.setPointerCapture(e.pointerId);
   button.addEventListener("lostpointercapture", releaseStep, { once: true });
+  // One press can draw from reserves or connected territories, never both.
+  const reserveOnly =
+    button.dataset.op === "more" &&
+    (g.phase === "Setup" || g.phase === "Deploy") &&
+    g.pool > 0;
   step(button);
   const repeat = () => {
     if (
+      (reserveOnly && !g.pool) ||
       !button.isConnected ||
       button.disabled ||
       !button.hasPointerCapture(e.pointerId)
@@ -252,7 +258,7 @@ async function request(op = "sync", data = {}) {
     ({ who, code, g, rooms } = v);
     if (oldCode !== code) {
       if ($(".map")) $(".map").remove();
-      zoom = innerWidth < 700 ? 2.5 : 1;
+      zoom = mobileZoom.matches && innerWidth < 700 ? 2.5 : 1;
       scroll = [0, 0];
       chat = false;
       dialog.close();
@@ -320,20 +326,22 @@ function render() {
   let active = !["Roll", "Setup", "Victory"].includes(h);
   main.innerHTML += `<div class="row bar">${names.map((n, x) => `<button class=player data-p="${x}" style="--c:${color(x)}">${active && turn === x && mine() ? "<span class=dot></span>" : ""}${n}${x === p ? " (you)" : ""} ${h === "Setup" ? (ready.includes(x) ? "✓" : "…") : active && !g.o.includes(x) ? " · out" : turn === x ? "◀" : ""}</button>`).join("")}</div>
 ${h === "Victory" ? "<section class=globe><small>World secured</small><h1>" + names[turn] + " wins</h1>" + btn("new", "New game", true) + "</section>" : ""}
-<div class=grid><div><div class=map></div><div class="row tools">${btn("minus", "−") + btn("fit", "Fit") + btn("plus", "＋")}<small>Drag to pan · Hold a name for intel</small></div></div><div class="sidebar"><div class="gameTools"><section class=panel></section><section class=hand></section></div></div></div>`;
+<div class=grid><div class="gameTools"><section class=panel></section><section class=hand></section></div><div class=boardArea><div class=map></div><div class="row tools">${btn("minus", "−") + btn("fit", "Fit") + btn("plus", "＋")}<small>Drag to pan · Hold a name for intel</small></div></div><div class="sidebar"></div></div>`;
   board();
   panel();
   cards();
   sidebar(focusChat, cursor);
 }
+const mobileZoom = matchMedia("(pointer: coarse)");
+mobileZoom.addEventListener("change", () => {
+  zoom = 1;
+  scroll = [0, 0];
+  if ($(".map")) board();
+});
 function board() {
   const m = $(".map");
   m.innerHTML = drawBoard(sites, g, color, i, j, zoom);
   m.scrollTo(...scroll);
-  m.onwheel = (e) => {
-    e.preventDefault();
-    scale(e.deltaY < 0 ? 1.2 : 1 / 1.2, e.offsetX, e.offsetY, e);
-  };
   let start;
   m.onpointerdown = (e) => {
     start = [
@@ -363,11 +371,11 @@ function board() {
     start = null;
   };
 }
-function scale(f, x, y, e) {
-  let m = $(".map"),
-    r = m.getBoundingClientRect();
-  x = e ? e.clientX - r.left : m.clientWidth / 2;
-  y = e ? e.clientY - r.top : m.clientHeight / 2;
+function scale(f) {
+  if (!mobileZoom.matches) return;
+  const m = $(".map"),
+    x = m.clientWidth / 2,
+    y = m.clientHeight / 2;
   let z = Math.min(6, Math.max(1, zoom * f));
   scroll = [
     ((m.scrollLeft + x) * z) / zoom - x,
@@ -377,10 +385,6 @@ function scale(f, x, y, e) {
   board();
 }
 function pick(x) {
-  if (chat) {
-    chat = false;
-    sidebar();
-  }
   let own = g.o[x] === g.p;
   if (g.phase === "Fortify" && source != null) {
     try {
@@ -534,11 +538,14 @@ function sidebar(focus = false, cursor = null) {
   const toggle = $('[data-op="chatOpen"]');
   toggle.setAttribute("aria-expanded", String(chat));
   toggle.setAttribute("aria-controls", "roomChat");
-  $(".gameTools").hidden = chat;
+  if (side.closest(".grid")) {
+    side.hidden = !chat;
+    side.parentElement.classList.toggle("withChat", chat);
+  }
   if (!$("#roomChat"))
     side.insertAdjacentHTML(
       "beforeend",
-      `<section id="roomChat"><div class="row"><h2>Group chat</h2>${btn("chatBack", "Back")}</div><div class="feed" role="log" aria-label="Room messages"></div><form id="chatForm"><input id="msg" maxlength="400" aria-label="Message the room" placeholder="Message the room" required autocomplete="off"><button class="hot">Send</button></form></section>`,
+      `<section id="roomChat"><div class="row"><h2>Group chat</h2>${btn("chatBack", "Close")}</div><div class="feed" role="log" aria-label="Room messages"></div><form id="chatForm"><input id="msg" maxlength="400" aria-label="Message the room" placeholder="Message the room" required autocomplete="off"><button class="hot">Send</button></form></section>`,
     );
   $("#roomChat").hidden = !chat;
   if (chat) {
@@ -600,6 +607,10 @@ function cards() {
   tray.querySelector(".deck").scrollLeft = offset;
 }
 document.addEventListener("keydown", (e) => {
+  if (e.repeat && e.key === "Enter" && e.target.closest('[data-op="more"]')) {
+    e.preventDefault();
+    return;
+  }
   if (e.key !== "Escape" || e.isComposing) return;
   e.preventDefault();
   releaseStep();
