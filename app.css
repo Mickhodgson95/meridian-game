@@ -291,22 +291,6 @@ svg text {
     max-height: max(72vh, min(57.3vw - 204px, 970px));
   }
 }
-.pull {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  cursor: pointer;
-  font: 14px/1.35 system-ui;
-  text-transform: none;
-  letter-spacing: normal;
-  color: #e4f1f2;
-}
-.pull input {
-  width: 18px;
-  height: 18px;
-  flex: none;
-  accent-color: var(--lime);
-}
 .troop-editor .row {
   gap: 5px;
 }
@@ -317,9 +301,6 @@ svg text {
   width: 92px;
   padding: 10px;
   font-weight: 700;
-}
-#source {
-  font-size: 13px;
 }
 #total {
   text-align: center;
@@ -480,4 +461,60 @@ button.gameCard[aria-pressed="true"] {
 .redeem button {
   margin: 3px 0;
   width: 100%;
+}
+#remaining {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 5px 3px;
+  max-height: 190px;
+  overflow: auto;
+  margin: 12px 0 18px;
+}
+#remaining:empty {
+  margin: 0;
+}
+.soldier {
+  display: block;
+  width: 100%;
+  height: 41px;
+  filter: drop-shadow(0 2px 1px #0007);
+}
+.sidebar {
+  min-width: 0;
+}
+#roomChat {
+  padding: 16px;
+}
+#roomChat .row {
+  justify-content: space-between;
+}
+#roomChat h2 {
+  margin: 0;
+  font-size: 20px;
+}
+#roomChat .feed {
+  height: clamp(180px, 45dvh, 510px);
+  margin: 14px 0;
+  border-block: 1px solid var(--line);
+}
+#roomChat .feed div {
+  line-height: 1.5;
+  padding: 10px 0;
+}
+#roomChat .feed b {
+  color: var(--lime);
+}
+#chatForm {
+  display: flex;
+  gap: 6px;
+}
+#chatForm input {
+  margin: 0;
+  flex: 1;
+  width: 0;
+  padding: 10px;
+}
+nav [aria-expanded="true"] {
+  color: var(--lime);
+  border-color: var(--lime);
 }

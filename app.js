@@ -50,7 +50,6 @@ function flash(t) {
   timer = setTimeout(() => (o.hidden = true), 3500);
 }
 let source,
-  autoPull = true,
   edits = [],
   saving = null;
 function flush() {
@@ -60,37 +59,46 @@ function flush() {
   })().finally(() => (saving = null));
   return saving;
 }
+function reserve() {
+  return `<div class="reserves" style="color:${color(g.p)}">
+ <svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>
+ <g id="reserve-piece" fill="currentColor">
+ <path d="M2 53v-3l2-1h16l2 1v3zM6 48l2-3 1-13-3-1 2-10-2-2-1-4 2-1 2 3 1-4 2-1v-1l-2-2-1-5 7-1 1 5-1 1-1 3 3 3 1 9-2 1 2 7-3 1 1 12 3 2v1h-6l-2-14-1 14z"/>
+ <path d="M8 5Q3 -1 8 0l3 5zM7 9h10v1H7zM18 13h3l1 2v9h-3zM2 0l2 8 4 26-2 1L2 9z"/>
+ <path d="M9 15l7 12M9 26h8" fill="none" stroke="#10212b" stroke-width="1.1"/></g>
+ </defs></svg>
+ <div id="remaining" role="img"></div></div>`;
+}
 function controls(x, partner) {
-  const paired = partner != null || g.phase === "Occupy";
   return `<div class="troop-editor"><label for="total">${title(x)} · troops</label>
  <div class="row">${btn("less", "−")}<input id="total" type="text" readonly autocomplete="off" value="${g.a[x]}" data-id="${x}" data-partner="${partner ?? ""}">${btn("more", "+")}</div>
- ${paired ? "" : `<label class="pull"><input type="checkbox" id="pull" ${autoPull ? "checked" : ""}>Auto-pull from connected territories</label>`}
- <p id="source"></p></div>`;
+</div>`;
 }
 function updateControls() {
+  const remaining = $("#remaining");
+  if (remaining) {
+    remaining.setAttribute("aria-label", g.pool + " troops in reserve");
+    // Keep the stepper stationary when a row of soldiers disappears.
+    remaining.style.minHeight =
+      Math.min(
+        190,
+        Math.max(remaining.clientHeight, 46 * Math.ceil(g.pool / 10) - 5, 0),
+      ) + "px";
+    remaining.innerHTML =
+      '<svg class="soldier" aria-hidden="true" viewBox="0 0 24 54"><use href="#reserve-piece"/></svg>'.repeat(
+        g.pool,
+      );
+  }
   const field = $("#total");
   if (!field) return;
   const x = +field.dataset.id,
     partner = field.dataset.partner === "" ? null : +field.dataset.partner;
-  const r = limits(g, g.p, x, autoPull, partner, near);
+  const r = limits(g, g.p, x, true, partner, near);
   field.value = String(g.a[x]);
   field.min = r.min;
   field.max = r.max;
   $('[data-op="less"]').disabled = g.a[x] <= r.min;
   $('[data-op="more"]').disabled = g.a[x] >= r.max;
-  const from = r.sources.find((y) => g.a[y] > 1);
-  $("#source").textContent = r.pool
-    ? "Using reserves first."
-    : from != null
-      ? "Next troop from " + title(from) + "."
-      : "No additional troops available.";
-  if (
-    (g.phase === "Fortify" || (g.phase === "Deploy" && !r.refund)) &&
-    r.sources.length
-  )
-    $("#source").textContent +=
-      " Decrease sends troops to " + title(r.sources[0]) + ".";
-  if ($("#remaining")) $("#remaining").textContent = g.pool;
   if ($("#advanceTroops")) $("#advanceTroops").hidden = !!g.pool;
 }
 function changeTotal(total) {
@@ -111,7 +119,7 @@ function changeTotal(total) {
   const edit = {
     i: x,
     total,
-    auto: autoPull,
+    auto: true,
     partner: f.dataset.partner === "" ? null : +f.dataset.partner,
   };
   adjust(g, g.p, edit, near);
@@ -122,11 +130,7 @@ function changeTotal(total) {
   flush();
 }
 document.addEventListener("input", (e) => {
-  if (e.target.id === "pull") {
-    autoPull = e.target.checked;
-    if (g.phase === "Attack") return panel();
-    updateControls();
-  }
+  if (e.target.id === "msg") draft = e.target.value;
 });
 let repeating;
 function releaseStep() {
@@ -220,8 +224,10 @@ async function request(op = "sync", data = {}) {
     if (v.who) pending = false;
     if (v.error) throw Error(v.error);
     if (op === "chat") {
-      draft = "";
-      $("#msg").value = "";
+      if (draft === data.message) {
+        draft = "";
+        if ($("#msg")) $("#msg").value = "";
+      }
     }
     let signature = JSON.stringify(v);
     if (op === "sync" && signature === prev) return;
@@ -260,7 +266,7 @@ async function request(op = "sync", data = {}) {
     ) {
       source = i = j = undefined;
       selected = [];
-      if (!chat) dialog.close();
+      dialog.close();
     }
     if (op === "move" || op === "place") i = j = undefined;
     if (!g || !old || oldCode !== code || g.rev !== old.rev) render();
@@ -292,6 +298,8 @@ setInterval(() => {
   if (who && !busy && !document.hidden) request();
 }, 2200);
 function render() {
+  const focusChat = chat && document.activeElement?.id === "msg";
+  const cursor = focusChat ? $("#msg").selectionStart : null;
   if ($(".map")) scroll = [$(".map").scrollLeft, $(".map").scrollTop];
   main.innerHTML = `<header><img src="./192.png"><strong>RISK</strong><nav>${who ? (g ? btn("home", "My games") + btn("chatOpen", "Group chat") + btn("rules", "Rules") : who + btn("logout", "Sign out")) : ""}</nav></header>`;
   if (!who) {
@@ -305,16 +313,18 @@ function render() {
   let { names, phase: h, p, turn, ready, rev } = g;
   main.innerHTML += `<div class=row>${code === "TEST" ? "<small>Test · Playing as " + names[p] + "</small>" + btn("switchSeat", "Switch player") : "<small>Room " + code + " / Game " + (g.round + 1) + "</small>" + btn("copy", "Copy code")}<div class=right></div>${h === "Lobby" ? "" : btn("new", "New game" + (g.votes.length ? " · " + g.votes.length : ""))}</div>`;
   if (h === "Lobby") {
-    main.innerHTML += `<div class=hero><div class=globe><small>Invite with code</small><h1>${code}</h1></div><section><h2>Lobby · ${names.length}/6</h2>${names.map((n, x) => "<p>" + n + (x ? "" : " · Host") + "</p>").join("")}${p ? "Waiting for the host" : names.length > 1 ? btn("start", "Assign territories", true) : "Waiting for another player"}</section></div>`;
+    main.innerHTML += `<div class=hero><div class=globe><small>Invite with code</small><h1>${code}</h1></div><div class="sidebar"><section class="gameTools"><h2>Lobby · ${names.length}/6</h2>${names.map((n, x) => "<p>" + n + (x ? "" : " · Host") + "</p>").join("")}${p ? "Waiting for the host" : names.length > 1 ? btn("start", "Assign territories", true) : "Waiting for another player"}</section></div></div>`;
+    sidebar(focusChat, cursor);
     return;
   }
   let active = !["Roll", "Setup", "Victory"].includes(h);
   main.innerHTML += `<div class="row bar">${names.map((n, x) => `<button class=player data-p="${x}" style="--c:${color(x)}">${active && turn === x && mine() ? "<span class=dot></span>" : ""}${n}${x === p ? " (you)" : ""} ${h === "Setup" ? (ready.includes(x) ? "✓" : "…") : active && !g.o.includes(x) ? " · out" : turn === x ? "◀" : ""}</button>`).join("")}</div>
 ${h === "Victory" ? "<section class=globe><small>World secured</small><h1>" + names[turn] + " wins</h1>" + btn("new", "New game", true) + "</section>" : ""}
-<div class=grid><div><div class=map></div><div class="row tools">${btn("minus", "−") + btn("fit", "Fit") + btn("plus", "＋")}<small>Drag to pan · Hold a name for intel</small></div></div><div><section class=panel></section><section class=hand></section></div></div>`;
+<div class=grid><div><div class=map></div><div class="row tools">${btn("minus", "−") + btn("fit", "Fit") + btn("plus", "＋")}<small>Drag to pan · Hold a name for intel</small></div></div><div class="sidebar"><div class="gameTools"><section class=panel></section><section class=hand></section></div></div></div>`;
   board();
   panel();
   cards();
+  sidebar(focusChat, cursor);
 }
 function board() {
   const m = $(".map");
@@ -367,6 +377,10 @@ function scale(f, x, y, e) {
   board();
 }
 function pick(x) {
+  if (chat) {
+    chat = false;
+    sidebar();
+  }
   let own = g.o[x] === g.p;
   if (g.phase === "Fortify" && source != null) {
     try {
@@ -424,9 +438,7 @@ function panel() {
       "</p>" +
       (g.ready.includes(p)
         ? "Ready · Waiting for others"
-        : '<p><span id="remaining">' +
-          pool +
-          "</span> remaining. Select a territory to adjust its total.</p>" +
+        : reserve() +
           (a ? controls(i) : "") +
           '<div id="advanceTroops" ' +
           (pool ? "hidden" : "") +
@@ -437,9 +449,7 @@ function panel() {
   else if (mine()) {
     if (h === "Deploy")
       t +=
-        '<p><span id="remaining">' +
-        pool +
-        "</span> in reserve. Select a friendly territory. Trade sets below.</p>" +
+        reserve() +
         (a ? controls(i) : "") +
         '<div id="advanceTroops" ' +
         (pool ? "hidden" : "") +
@@ -447,10 +457,9 @@ function panel() {
         btn("advance", "Begin attacks", true) +
         "</div>";
     if (h === "Attack") {
-      const support = i == null ? null : attackSupport(g, i, autoPull, near);
+      const support = i == null ? null : attackSupport(g, i, true, near);
       t +=
         "<p>Select your source, then a linked opponent. Defense rolls automatically.</p>" +
-        `<label class="pull"><input type="checkbox" id="pull" ${autoPull ? "checked" : ""}>Auto-pull from connected territories</label>` +
         a +
         (support
           ? `<p>${support.available} available to attack${support.donors.length ? " · First support from " + title(support.donors[0]) : ""}</p>`
@@ -519,14 +528,41 @@ function popup(html) {
   dialog.innerHTML = btn("close", "Close") + html;
   dialog.showModal();
 }
-function feed() {
-  let f = $(".feed");
-  if (f) {
-    f.innerHTML = g.chat
-      .map(([n, m]) => "<div><b>" + n + "</b> " + esc(m) + "</div>")
-      .join("");
-    f.scrollTop = f.scrollHeight;
+function sidebar(focus = false, cursor = null) {
+  const side = $(".sidebar");
+  if (!side) return;
+  const toggle = $('[data-op="chatOpen"]');
+  toggle.setAttribute("aria-expanded", String(chat));
+  toggle.setAttribute("aria-controls", "roomChat");
+  $(".gameTools").hidden = chat;
+  if (!$("#roomChat"))
+    side.insertAdjacentHTML(
+      "beforeend",
+      `<section id="roomChat"><div class="row"><h2>Group chat</h2>${btn("chatBack", "Back")}</div><div class="feed" role="log" aria-label="Room messages"></div><form id="chatForm"><input id="msg" maxlength="400" aria-label="Message the room" placeholder="Message the room" required autocomplete="off"><button class="hot">Send</button></form></section>`,
+    );
+  $("#roomChat").hidden = !chat;
+  if (chat) {
+    feed();
+    const field = $("#msg");
+    field.value = draft;
+    if (focus) {
+      field.focus({ preventScroll: true });
+      if (cursor != null) field.setSelectionRange(cursor, cursor);
+      if (cursor == null) side.scrollIntoView({ block: "nearest" });
+    }
   }
+}
+function feed() {
+  const f = $(".feed");
+  if (!f || !chat) return;
+  const html =
+    g.chat
+      .map(([n, m]) => "<div><b>" + esc(n) + "</b> " + esc(m) + "</div>")
+      .join("") || "<p>No messages yet.</p>";
+  if (f.innerHTML === html) return;
+  const follow = f.scrollHeight - f.scrollTop - f.clientHeight < 40;
+  f.innerHTML = html;
+  if (follow) f.scrollTop = f.scrollHeight;
 }
 function cards() {
   const tray = $(".hand"),
@@ -560,10 +596,29 @@ function cards() {
   tray.innerHTML = `<div class="row"><strong>My cards · ${hand.length}</strong><small>${redeem ? selected.length + " / 3 selected" : "Trade during deployment"}</small></div>
  <div class="deck">${hand.map((x) => `<button class="gameCard" data-op="card-${x}" aria-pressed="${selected.includes(x)}" ${redeem ? "" : "disabled"}><strong>${x >= 42 ? "Wild" : title(x)}</strong>${cardArt(x, sites)}<span>${x >= 42 ? "Any unit" : ["Infantry", "Cavalry", "Artillery"][x % 3]}</span></button>`).join("")}</div>
  <div class="redeem" aria-live="polite">${action}</div>
- ${redeem ? "<p>Infantry +4 · Cavalry +6 · Artillery +8 · Mixed +10. Wilds fill any slot.</p>" : ""}`;
+`;
   tray.querySelector(".deck").scrollLeft = offset;
 }
-dialog.onclose = () => (chat = false);
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || e.isComposing) return;
+  e.preventDefault();
+  releaseStep();
+  if (dialog.open) dialog.close();
+  tip.hidden = true;
+  $("output").hidden = true;
+  document.activeElement?.blur();
+  window.getSelection()?.removeAllRanges();
+  source = i = j = undefined;
+  selected = [];
+  chat = false;
+  sidebar();
+  if ($(".map")) {
+    scroll = [$(".map").scrollLeft, $(".map").scrollTop];
+    board();
+    panel();
+    cards();
+  }
+});
 document.onsubmit = (e) => {
   e.preventDefault();
   if (e.target.id === "auth") emailLogin();
@@ -627,12 +682,9 @@ document.onclick = (e) => {
           )
           .join(""),
     );
-  if (op === "chatOpen") {
-    chat = true;
-    popup(
-      '<h2>Group chat</h2><div class=feed></div><form><input id=msg maxlength=400 placeholder="Message the room" required><button class=hot>Send</button></form>',
-    );
-    feed();
+  if (op === "chatOpen" || op === "chatBack") {
+    chat = !chat;
+    sidebar(chat);
     return;
   }
   if (op === "new")
@@ -676,7 +728,7 @@ document.onclick = (e) => {
   }
   if (op === "plus" || op === "minus" || op === "fit")
     return scale(op === "fit" ? 0 : op === "plus" ? 1.35 : 1 / 1.35);
-  if (act === "dice") return request("attack", { i, j, k: x, auto: autoPull });
+  if (act === "dice") return request("attack", { i, j, k: x, auto: true });
 
   request(op, { i, j, k });
 };
@@ -791,7 +843,7 @@ async function start() {
     prev = "";
     pending = false;
     edits = [];
-    autoPull = true;
+    draft = "";
     who = g = code = undefined;
     dialog.close();
     tip.hidden = true;
