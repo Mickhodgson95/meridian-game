@@ -285,6 +285,11 @@ async function request(op = "sync", data = {}) {
     }
     if (op === "place") i = j = undefined;
     if (!g || !old || oldCode !== code || g.rev !== old.rev) render();
+    if (
+      g?.phase === "Victory" &&
+      (old?.phase !== "Victory" || oldCode !== code || old.round !== g.round)
+    )
+      celebrate();
     if (chat) feed();
     prev = signature;
   } catch (e) {
@@ -351,7 +356,6 @@ function render() {
   let active = !["Roll", "Setup", "Victory"].includes(h);
   const players = `<div class="row bar">${names.map((n, x) => `<button class=player data-p="${x}" style="--c:${color(x)}">${active && turn === x && mine() ? "<span class=dot></span>" : ""}${n}${x === p ? " (you)" : ""} ${h === "Setup" ? (ready.includes(x) ? "✓" : "…") : active && !g.o.includes(x) ? " · out" : turn === x ? "◀" : ""}</button>`).join("")}</div> `;
   main.innerHTML += `
-${h === "Victory" ? "<section class=globe><small>World secured</small><h1>" + names[turn] + " wins</h1>" + btn("new", "New game", true) + "</section>" : ""}
 <div class=grid><div class="gameTools">${players}<section class=panel></section><section class=hand></section></div><div class=boardArea><div class=map></div><div class="row tools">${btn("minus", "−") + btn("fit", "Fit") + btn("plus", "＋")}<small>Drag to pan · Hold a name for intel</small></div></div><div class="sidebar"></div></div>`;
   board();
   panel();
@@ -397,12 +401,8 @@ function board() {
   };
   m.onpointercancel = () => (start = null);
   m.onpointerup = (e) => {
-    if (
-      start &&
-      start[4] &&
-      Math.hypot(e.clientX - start[0], e.clientY - start[1]) < 7
-    )
-      pick(+start[4].dataset.x);
+    if (start && Math.hypot(e.clientX - start[0], e.clientY - start[1]) < 7)
+      start[4] ? pick(+start[4].dataset.x) : clearBattle();
     start = null;
   };
 }
@@ -418,6 +418,27 @@ function scale(f) {
   ];
   zoom = z;
   board();
+}
+async function fortify() {
+  const room = code,
+    round = g.round,
+    player = g.p;
+  if (g.phase === "Occupy") await request("move", { k: 0 });
+  if (
+    code === room &&
+    g?.phase === "Attack" &&
+    g.round === round &&
+    g.p === player &&
+    mine()
+  )
+    return request("advance");
+}
+function clearBattle() {
+  if (i == null || !["Attack", "Occupy"].includes(g?.phase)) return;
+  i = j = undefined;
+  board();
+  panel();
+  $("output").hidden = true;
 }
 function pick(x) {
   let own = g.o[x] === g.p;
@@ -513,14 +534,14 @@ function panel() {
             ).join("") ||
             "<p>Choose another source with at least two troops.</p>"
           : "") +
-        (j != null
-          ? "<div>" + btn("finishBattle", "Finish battle") + "</div>"
-          : "<hr>" + btn("fortify", "Move to fortification", true));
+        "<hr>" +
+        btn("fortify", "Move to fortification", true);
     }
     if (h === "Occupy")
       t +=
         (i == null ? controls(g.pair[1]) : a) +
-        btn("finishOccupy", "Finish battle", true);
+        "<hr>" +
+        btn("fortify", "Move to fortification", true);
     if (h === "Fortify")
       t +=
         (source != null && i == null
@@ -585,6 +606,39 @@ dialog.addEventListener("click", (e) => {
   }
   backdropPress = false;
 });
+function celebrate() {
+  popup(
+    `<div class="victory"><h2>${esc(g.names[g.turn])} Wins!</h2>${btn("new", "New game", true)}</div>`,
+  );
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const sky = document.createElement("div");
+  sky.className = "fireworks";
+  sky.setAttribute("aria-hidden", "true");
+  dialog.append(sky);
+  const colors = ["#ffe495", "#76edff", "#ff9281", "#c1f879"];
+  for (let burst = 0; burst < 6; burst++) {
+    const x = [24, 76, 48, 16, 82, 56][burst],
+      y = [30, 25, 14, 65, 68, 78][burst];
+    for (let n = 0; n < 28; n++) {
+      const spark = document.createElement("i");
+      spark.style.cssText = `left:${x}%;top:${y}%;color:${colors[burst % 4]}`;
+      sky.append(spark);
+      const angle = (n * Math.PI) / 14,
+        r = (0.08 + Math.random() * 0.12) * Math.min(innerWidth, innerHeight);
+      spark.animate(
+        [0, 0.25, 0.5, 0.75, 1].map((t) => {
+          const d = r * t * (2 - t);
+          return {
+            transform: `translate(${Math.cos(angle) * d}px,${Math.sin(angle) * d + 60 * t * t}px) scale(${1 - t * 0.7})`,
+            opacity: 1 - t * t,
+          };
+        }),
+        { duration: 1050, delay: burst * 230 },
+      );
+    }
+  }
+  setTimeout(() => sky.remove(), 2250);
+}
 function popup(html) {
   backdropPress = false;
   dialog.innerHTML = btn("close", "Close") + html;
@@ -719,7 +773,15 @@ document.onsubmit = (e) => {
 };
 document.onclick = (e) => {
   let op = e.target.closest("[data-op]")?.dataset.op;
-  if (!op) return;
+  if (!op) {
+    if (
+      !e.target.closest(
+        ".map,button,input,textarea,select,label,a,dialog,[contenteditable]",
+      )
+    )
+      clearBattle();
+    return;
+  }
   let [act, num] = op.split("-"),
     x = +num,
     k = 0;
@@ -806,18 +868,12 @@ document.onclick = (e) => {
     return request("trade", { i: x, c: selected });
   }
   if (op === "vote" || op === "cancel") dialog.close();
-  if (op === "finishOccupy") return request("move", { k: 0 });
+
   if (op === "more" || op === "less") {
     if (e.detail === 0) step(e.target.closest("button"));
     return;
   }
-  if (op === "finishBattle") {
-    i = j = undefined;
-    board();
-    panel();
-    return;
-  }
-  if (op === "fortify") return request("advance");
+  if (op === "fortify") return fortify();
   if (op === "setSource" || op === "clearSource") {
     source = op === "setSource" ? i : undefined;
     if (source != null) i = undefined;

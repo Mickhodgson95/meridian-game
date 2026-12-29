@@ -648,3 +648,35 @@ main:has(.map) .grid {
 .bonusMarker {
   filter: drop-shadow(0 2px 2px #0006);
 }
+dialog:has(.victory)::backdrop {
+  background: #0b131ccc;
+  backdrop-filter: grayscale(65%);
+}
+dialog:has(.victory) {
+  border-color: #799657;
+  box-shadow: 0 16px 60px #0009;
+}
+.victory {
+  text-align: center;
+  padding: 0 0 22px;
+}
+.victory h2 {
+  font-size: clamp(26px, 4vw, 40px);
+  margin: 10px 0 24px;
+  overflow-wrap: anywhere;
+}
+.fireworks {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.fireworks i {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 8px currentColor;
+  opacity: 0;
+}
