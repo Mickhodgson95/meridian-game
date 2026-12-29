@@ -1,5 +1,5 @@
-import { adjust, limits } from "./troops.js";
-import { drawBoard } from "./board.js?v=photo-2";
+import { adjust, limits, attackSupport } from "./troops.js?v=hand-1";
+import { drawBoard, cardArt } from "./board.js?v=hand-1";
 import { sites, near, zones, bonus } from "./map.js?v=photo-1";
 navigator.serviceWorker?.register("./sw.js");
 const $ = (s) => document.querySelector(s),
@@ -124,6 +124,7 @@ function changeTotal(total) {
 document.addEventListener("input", (e) => {
   if (e.target.id === "pull") {
     autoPull = e.target.checked;
+    if (g.phase === "Attack") return panel();
     updateControls();
   }
 });
@@ -302,7 +303,7 @@ function render() {
     return;
   }
   let { names, phase: h, p, turn, ready, rev } = g;
-  main.innerHTML += `<div class=row>${code === "TEST" ? "<small>Test · Playing as " + names[p] + "</small>" + btn("switchSeat", "Switch player") : "<small>Room " + code + " / Game " + (g.round + 1) + "</small>" + btn("copy", "Copy code")}<div class=right></div>${h === "Lobby" ? "" : btn("cards", "Cards · " + g.cards[p].length) + btn("new", "New game" + (g.votes.length ? " · " + g.votes.length : ""))}</div>`;
+  main.innerHTML += `<div class=row>${code === "TEST" ? "<small>Test · Playing as " + names[p] + "</small>" + btn("switchSeat", "Switch player") : "<small>Room " + code + " / Game " + (g.round + 1) + "</small>" + btn("copy", "Copy code")}<div class=right></div>${h === "Lobby" ? "" : btn("new", "New game" + (g.votes.length ? " · " + g.votes.length : ""))}</div>`;
   if (h === "Lobby") {
     main.innerHTML += `<div class=hero><div class=globe><small>Invite with code</small><h1>${code}</h1></div><section><h2>Lobby · ${names.length}/6</h2>${names.map((n, x) => "<p>" + n + (x ? "" : " · Host") + "</p>").join("")}${p ? "Waiting for the host" : names.length > 1 ? btn("start", "Assign territories", true) : "Waiting for another player"}</section></div>`;
     return;
@@ -310,9 +311,10 @@ function render() {
   let active = !["Roll", "Setup", "Victory"].includes(h);
   main.innerHTML += `<div class="row bar">${names.map((n, x) => `<button class=player data-p="${x}" style="--c:${color(x)}">${active && turn === x && mine() ? "<span class=dot></span>" : ""}${n}${x === p ? " (you)" : ""} ${h === "Setup" ? (ready.includes(x) ? "✓" : "…") : active && !g.o.includes(x) ? " · out" : turn === x ? "◀" : ""}</button>`).join("")}</div>
 ${h === "Victory" ? "<section class=globe><small>World secured</small><h1>" + names[turn] + " wins</h1>" + btn("new", "New game", true) + "</section>" : ""}
-<div class=grid><div><div class=map></div><div class="row tools">${btn("minus", "−") + btn("fit", "Fit") + btn("plus", "＋")}<small>Drag to pan · Hold a name for intel</small></div></div><section class=panel></section></div>`;
+<div class=grid><div><div class=map></div><div class="row tools">${btn("minus", "−") + btn("fit", "Fit") + btn("plus", "＋")}<small>Drag to pan · Hold a name for intel</small></div></div><div><section class=panel></section><section class=hand></section></div></div>`;
   board();
   panel();
+  cards();
 }
 function board() {
   const m = $(".map");
@@ -437,26 +439,32 @@ function panel() {
       t +=
         '<p><span id="remaining">' +
         pool +
-        "</span> in reserve. Select a friendly territory. Trade sets via Cards.</p>" +
+        "</span> in reserve. Select a friendly territory. Trade sets below.</p>" +
         (a ? controls(i) : "") +
         '<div id="advanceTroops" ' +
         (pool ? "hidden" : "") +
         ">" +
         btn("advance", "Begin attacks", true) +
         "</div>";
-    if (h === "Attack")
+    if (h === "Attack") {
+      const support = i == null ? null : attackSupport(g, i, autoPull, near);
       t +=
         "<p>Select your source, then a linked opponent. Defense rolls automatically.</p>" +
+        `<label class="pull"><input type="checkbox" id="pull" ${autoPull ? "checked" : ""}>Auto-pull from connected territories</label>` +
         a +
+        (support
+          ? `<p>${support.available} available to attack${support.donors.length ? " · First support from " + title(support.donors[0]) : ""}</p>`
+          : "") +
         (j != null
-          ? Array.from({ length: Math.min(3, g.a[i] - 1) }, (_, x) =>
+          ? Array.from({ length: Math.min(3, support.available) }, (_, x) =>
               btn("dice-" + (x + 1), "Roll " + (x + 1), true),
             ).join("") ||
             "<p>Choose another source with at least two troops.</p>"
           : "") +
         (j != null
           ? "<div>" + btn("finishBattle", "Finish battle") + "</div>"
-          : "<hr>" + btn("endAttacks", "End attack phase"));
+          : "<hr>" + btn("fortify", "Move to fortification", true));
+    }
     if (h === "Occupy")
       t +=
         "<p>One troop moved into " +
@@ -470,7 +478,7 @@ function panel() {
           ? "<p>Source · " +
             count(source) +
             ". Select a connected destination.</p>" +
-            btn("clearSource", "Clear source")
+            btn("clearSource", "Cancel source selection")
           : "") +
         "<p>Select a territory to adjust its troops. To transfer from a specific territory, select it as your source first.</p>" +
         (i == null
@@ -478,7 +486,7 @@ function panel() {
           : (source != null ? "<p>Source · " + title(source) + "</p>" : "") +
             controls(i, source) +
             (source != null
-              ? btn("clearSource", "Clear source")
+              ? btn("clearSource", "Cancel source selection")
               : btn("setSource", "Use as source"))) +
         "<hr>" +
         btn("end", "End turn", true);
@@ -521,27 +529,39 @@ function feed() {
   }
 }
 function cards() {
-  let owned = selected.filter((x) => g.o[x] === g.p);
-  popup(
-    "<h2>My cards</h2><p>Infantry 4 · Cavalry 6 · Artillery 8 · Mixed 10. Select three during deployment. Wilds fill any slot.</p>" +
-      g.cards[g.p]
-        .map((x) =>
-          btn(
-            "card-" + x,
-            (selected.includes(x) ? "✓ " : "") + card(x),
-            selected.includes(x),
-          ),
-        )
-        .join(" ") +
-      (mine() && g.phase === "Deploy" && selected.length === 3
-        ? "<hr>" +
-          (owned.length && !g.extra
-            ? owned
-                .map((x) => btn("trade-" + x, "Trade +2 on " + title(x), true))
-                .join("")
-            : btn("trade-44", "Trade", true))
-        : ""),
-  );
+  const tray = $(".hand"),
+    hand = g.cards[g.p],
+    redeem = mine() && g.phase === "Deploy";
+  tray.hidden = !hand.length;
+  if (!hand.length) return;
+  selected = selected.filter((x) => hand.includes(x));
+  const owned = selected.filter((x) => g.o[x] === g.p);
+  const types = selected.filter((x) => x < 42).map((x) => x % 3),
+    unique = new Set(types).size;
+  const bonus =
+    unique === types.length ? 10 : unique === 1 ? 4 + 2 * types[0] : 0;
+  let action = "";
+  if (redeem && selected.length === 3) {
+    action = !bonus
+      ? "Choose three alike or one of each."
+      : owned.length && !g.extra
+        ? owned
+            .map((x) =>
+              btn(
+                "trade-" + x,
+                "Redeem +" + bonus + " · +2 on " + title(x),
+                true,
+              ),
+            )
+            .join("")
+        : btn("trade-44", "Redeem +" + bonus, true);
+  }
+  const offset = tray.querySelector(".deck")?.scrollLeft ?? 0;
+  tray.innerHTML = `<div class="row"><strong>My cards · ${hand.length}</strong><small>${redeem ? selected.length + " / 3 selected" : "Trade during deployment"}</small></div>
+ <div class="deck">${hand.map((x) => `<button class="gameCard" data-op="card-${x}" aria-pressed="${selected.includes(x)}" ${redeem ? "" : "disabled"}><strong>${x >= 42 ? "Wild" : title(x)}</strong>${cardArt(x, sites)}<span>${x >= 42 ? "Any unit" : ["Infantry", "Cavalry", "Artillery"][x % 3]}</span></button>`).join("")}</div>
+ <div class="redeem" aria-live="polite">${action}</div>
+ ${redeem ? "<p>Infantry +4 · Cavalry +6 · Artillery +8 · Mixed +10. Wilds fill any slot.</p>" : ""}`;
+  tray.querySelector(".deck").scrollLeft = offset;
 }
 dialog.onclose = () => (chat = false);
 document.onsubmit = (e) => {
@@ -624,10 +644,7 @@ document.onclick = (e) => {
           ? btn("vote", "Approve", true) + btn("cancel", "Decline")
           : "Spectating"),
     );
-  if (op === "cards") {
-    selected = [];
-    return cards();
-  }
+
   if (act === "card") {
     selected = selected.includes(x)
       ? selected.filter((a) => a !== x)
@@ -635,7 +652,6 @@ document.onclick = (e) => {
     return cards();
   }
   if (act === "trade") {
-    dialog.close();
     return request("trade", { i: x, c: selected });
   }
   if (op === "vote" || op === "cancel") dialog.close();
@@ -650,16 +666,7 @@ document.onclick = (e) => {
     panel();
     return;
   }
-  if (op === "endAttacks")
-    return popup(
-      "<h2>End attack phase?</h2><p>You can keep fighting until you move to fortification.</p>" +
-        btn("close", "Keep attacking") +
-        btn("fortify", "Move to fortification", true),
-    );
-  if (op === "fortify") {
-    dialog.close();
-    return request("advance");
-  }
+  if (op === "fortify") return request("advance");
   if (op === "setSource" || op === "clearSource") {
     source = op === "setSource" ? i : undefined;
     if (source != null) i = undefined;
@@ -669,7 +676,7 @@ document.onclick = (e) => {
   }
   if (op === "plus" || op === "minus" || op === "fit")
     return scale(op === "fit" ? 0 : op === "plus" ? 1.35 : 1 / 1.35);
-  if (act === "dice") return request("attack", { i, j, k: x });
+  if (act === "dice") return request("attack", { i, j, k: x, auto: autoPull });
 
   request(op, { i, j, k });
 };

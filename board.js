@@ -143,3 +143,19 @@ export function drawBoard(sites, g, color, i, j, zoom) {
  <g pointer-events="none">${focus.join("")}</g>${markers.join("")}
  <g transform="translate(66 633)" fill="#392b1f" font-family="Georgia,serif"><rect width="209" height="174" rx="5" stroke="#785434" fill="#faedce"/><text x="104" y="24" font-size="13" letter-spacing="1.5">CONTINENT BONUS</text>${["North America", "South America", "Europe", "Africa", "Asia", "Australia"].map((t, k) => `<rect x="14" y="${37 + k * 22}" width="14" height="14" stroke="#785434" fill="${palette[k]}"/><text x="38" y="${49 + k * 22}" text-anchor="start" font-size="15">${t}</text><text x="182" y="${49 + k * 22}">+${[5, 2, 5, 3, 7, 2][k]}</text>`).join("")}</g></svg>`;
 }
+
+// Miniatures use the same contours and continent colours as the board.
+const units = [
+  '<path d="M11 5h8l-1 5h-6zm2 6h5l5 6-2 2-5-4 1 6 5 8h-5l-3-6-4 6H5l6-10 1-5-5 3-1-3z"/><path d="M0 12h24v2H0z"/>',
+  '<path d="M4 28h24v3H4zm3-2c1-8 10-9 9-16L8 17l-5-3 7-9 1-5 4 3C27 4 27 19 25 26z"/><circle fill="#edd6a8" cx="12" cy="8" r="1.3"/>',
+  '<path d="M2 4l23 8-2 7L0 11zm18 14 12 8v3L16 22z"/><circle cx="11" cy="22" r="8" fill="none" stroke="currentColor" stroke-width="3"/><path d="M10 14h2v16h-2zM3 21h16v2H3z"/>',
+];
+export function cardArt(x, sites) {
+  if (x >= 42)
+    return '<svg viewBox="0 0 100 90"><text x="50" y="58" text-anchor="middle" font-size="46" fill="#794523">★</text></svg>';
+  const pts = outlines[x].split(/[ |]/).map((p) => p.split(",").map(Number));
+  const bounds = [0, 1].map((axis) => pts.map((p) => p[axis]));
+  const [l, t] = bounds.map((a) => Math.min(...a) - 4);
+  const [w, h] = bounds.map((a, k) => Math.max(...a) - [l, t][k] + 4);
+  return `<svg aria-hidden="true" viewBox="0 0 100 90"><svg x="6" y="0" width="88" height="56" viewBox="${l} ${t} ${w} ${h}"><path d="${paths[x]}" fill="${palette[sites[x][3]]}" stroke="#57432b" stroke-width="1" vector-effect="non-scaling-stroke"/></svg><g transform="translate(34 58)" fill="currentColor">${units[x % 3]}</g></svg>`;
+}
