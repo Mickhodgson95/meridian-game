@@ -265,17 +265,29 @@ async function request(op = "sync", data = {}) {
       dialog.close();
       draft = "";
     }
+    // Keep the next battle selected when the server confirms occupation.
+    const nextBattle =
+      op === "move" &&
+      old?.phase === "Occupy" &&
+      g?.phase === "Attack" &&
+      oldCode === code &&
+      old.round === g.round &&
+      old.p === g.p &&
+      mine() &&
+      i != null &&
+      g.o[i] === g.p;
     if (
       old?.p !== g?.p ||
       old?.phase !== g?.phase ||
       old?.round !== g?.round ||
       oldCode !== code
     ) {
-      source = i = j = undefined;
+      source = undefined;
+      if (!nextBattle) i = j = undefined;
       selected = [];
       dialog.close();
     }
-    if (op === "move" || op === "place") i = j = undefined;
+    if (op === "place") i = j = undefined;
     if (!g || !old || oldCode !== code || g.rev !== old.rev) render();
     if (chat) feed();
     prev = signature;
@@ -412,8 +424,16 @@ function pick(x) {
       source = undefined;
     }
   }
-  if (g.phase === "Attack" && !own && i != null && near[i].includes(x)) j = x;
-  else {
+  const occupying = g.phase === "Occupy" && mine();
+  if (
+    (g.phase === "Attack" || occupying) &&
+    !own &&
+    i != null &&
+    near[i].includes(x)
+  ) {
+    j = x;
+    if (occupying) request("move", { k: 0 });
+  } else {
     i = own ? x : undefined;
     j = undefined;
   }
@@ -494,7 +514,9 @@ function panel() {
           : "<hr>" + btn("fortify", "Move to fortification", true));
     }
     if (h === "Occupy")
-      t += controls(g.pair[1]) + btn("finishOccupy", "Finish battle", true);
+      t +=
+        (i == null ? controls(g.pair[1]) : a) +
+        btn("finishOccupy", "Finish battle", true);
     if (h === "Fortify")
       t +=
         (source != null && i == null
