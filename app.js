@@ -1,3 +1,4 @@
+import { tradeValue, tradeOptions } from "./cards.js";
 import { adjust, limits, attackSupport } from "./troops.js?v=hand-1";
 import { drawBoard, cardArt } from "./board.js?v=hand-1";
 import { sites, near, zones, bonus } from "./map.js?v=photo-1";
@@ -358,6 +359,7 @@ mobileZoom.addEventListener("change", () => {
 function board() {
   const m = $(".map");
   m.innerHTML = drawBoard(sites, g, color, i, j, zoom);
+  highlightBonus();
   m.scrollTo(...scroll);
   let start;
   m.onpointerdown = (e) => {
@@ -536,7 +538,29 @@ function panel() {
   $(".panel").innerHTML = t;
   updateControls();
 }
+function onBackdrop(e) {
+  if (e.target !== dialog) return false;
+  const box = dialog.getBoundingClientRect();
+  return (
+    e.clientX < box.left ||
+    e.clientX >= box.right ||
+    e.clientY < box.top ||
+    e.clientY >= box.bottom
+  );
+}
+let backdropPress = false;
+dialog.addEventListener("pointerdown", (e) => {
+  backdropPress = onBackdrop(e);
+});
+dialog.addEventListener("click", (e) => {
+  if (backdropPress && onBackdrop(e)) {
+    e.stopPropagation();
+    dialog.close();
+  }
+  backdropPress = false;
+});
 function popup(html) {
+  backdropPress = false;
   dialog.innerHTML = btn("close", "Close") + html;
   dialog.showModal();
 }
@@ -579,37 +603,58 @@ function feed() {
   f.innerHTML = html;
   if (follow) f.scrollTop = f.scrollHeight;
 }
+function highlightBonus() {
+  document.querySelectorAll(".bonusMarker").forEach((el) => el.remove());
+  document
+    .querySelectorAll(".bonusLand")
+    .forEach((el) => el.classList.remove("bonusLand"));
+  if (!mine() || g.phase !== "Deploy" || g.extra || !tradeValue(selected))
+    return [];
+  const owned = selected.filter(
+    (x) => g.cards[g.p].includes(x) && g.o[x] === g.p,
+  );
+  if (!selected.every((x) => g.cards[g.p].includes(x))) return [];
+  for (const x of owned) {
+    $(`.land[data-x="${x}"]`).classList.add("bonusLand");
+    $(`.node[data-x="${x}"]`).insertAdjacentHTML(
+      "beforeend",
+      `<g class="bonusMarker" pointer-events="none">
+    <circle r="20" fill="none" stroke="#14222c" stroke-width="7"/>
+    <circle r="20" fill="none" stroke="#c1f879" stroke-width="4"/>
+    <rect x="-16" y="-40" width="32" height="21" rx="7" fill="#c1f879" stroke="#14222c" stroke-width="2"/>
+    <text y="-24" font-size="15" font-weight="900" fill="#10212b">+2</text></g>`,
+    );
+  }
+  return owned;
+}
 function cards() {
   const tray = $(".hand"),
     hand = g.cards[g.p],
     redeem = mine() && g.phase === "Deploy";
+  selected = redeem ? selected.filter((x) => hand.includes(x)) : [];
+  const owned = highlightBonus();
   tray.hidden = !hand.length;
   if (!hand.length) return;
-  selected = selected.filter((x) => hand.includes(x));
-  const owned = selected.filter((x) => g.o[x] === g.p);
-  const types = selected.filter((x) => x < 42).map((x) => x % 3),
-    unique = new Set(types).size;
-  const bonus =
-    unique === types.length ? 10 : unique === 1 ? 4 + 2 * types[0] : 0;
+  const options = redeem ? tradeOptions(hand, selected) : new Set();
+  tray.classList.toggle("trading", redeem);
+  const bonus = tradeValue(selected);
   let action = "";
-  if (redeem && selected.length === 3) {
-    action = !bonus
-      ? "Choose three alike or one of each."
-      : owned.length && !g.extra
-        ? owned
-            .map((x) =>
-              btn(
-                "trade-" + x,
-                "Redeem +" + bonus + " · +2 on " + title(x),
-                true,
-              ),
-            )
-            .join("")
-        : btn("trade-44", "Redeem +" + bonus, true);
+  if (redeem && bonus) {
+    action = owned.length
+      ? owned
+          .map((x) =>
+            btn(
+              "trade-" + x,
+              "Redeem +" + bonus + " · +2 on " + title(x),
+              true,
+            ),
+          )
+          .join("")
+      : btn("trade-44", "Redeem +" + bonus, true);
   }
   const offset = tray.querySelector(".deck")?.scrollLeft ?? 0;
   tray.innerHTML = `<div class="row"><strong>My cards · ${hand.length}</strong><small>${redeem ? selected.length + " / 3 selected" : ""}</small></div>
- <div class="deck">${hand.map((x) => `<button class="gameCard" data-op="card-${x}" aria-pressed="${selected.includes(x)}" ${redeem ? "" : "disabled"}><strong>${x >= 42 ? "Wild" : title(x)}</strong>${cardArt(x, sites)}<span>${x >= 42 ? "Any unit" : ["Infantry", "Cavalry", "Artillery"][x % 3]}</span></button>`).join("")}</div>
+ <div class="deck">${hand.map((x) => `<button class="gameCard" data-op="card-${x}" aria-pressed="${selected.includes(x)}" ${options.has(x) ? "" : "disabled"}><strong>${x >= 42 ? "Wild" : title(x)}</strong>${cardArt(x, sites)}<span>${x >= 42 ? "Any unit" : ["Infantry", "Cavalry", "Artillery"][x % 3]}</span></button>`).join("")}</div>
  <div class="redeem" aria-live="polite">${action}</div>
 `;
   tray.querySelector(".deck").scrollLeft = offset;
@@ -717,9 +762,15 @@ document.onclick = (e) => {
     );
 
   if (act === "card") {
+    if (
+      !mine() ||
+      g.phase !== "Deploy" ||
+      !tradeOptions(g.cards[g.p], selected).has(x)
+    )
+      return;
     selected = selected.includes(x)
       ? selected.filter((a) => a !== x)
-      : [...selected.slice(-2), x];
+      : [...selected, x];
     return cards();
   }
   if (act === "trade") {

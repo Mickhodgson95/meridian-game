@@ -629,3 +629,16 @@ main:has(.map) .grid {
     margin-left: auto;
   }
 }
+.hand.trading button.gameCard:disabled {
+  opacity: 0.5;
+  filter: grayscale(0.8);
+  cursor: not-allowed;
+}
+.land.bonusLand path:last-child {
+  stroke: #c1f879;
+  stroke-width: 10;
+  fill: #c1f87955;
+}
+.bonusMarker {
+  filter: drop-shadow(0 2px 2px #0006);
+}
