@@ -49,7 +49,8 @@ function flash(t) {
   clearTimeout(timer);
   timer = setTimeout(() => (o.hidden = true), 3500);
 }
-let autoPull = true,
+let source,
+  autoPull = true,
   edits = [],
   saving = null;
 function flush() {
@@ -60,15 +61,9 @@ function flush() {
   return saving;
 }
 function controls(x, partner) {
-  let range;
-  try {
-    range = limits(g, g.p, x, autoPull, partner, near);
-  } catch {
-    return "<p>No friendly route. Choose another territory.</p>";
-  }
   const paired = partner != null || g.phase === "Occupy";
   return `<div class="troop-editor"><label for="total">${title(x)} · troops</label>
- <div class="row">${btn("less", "−")}<input id="total" type="number" min="${range.min}" max="${range.max}" value="${g.a[x]}" data-id="${x}" data-partner="${partner ?? ""}">${btn("more", "+")}${btn("max", "Max")}</div>
+ <div class="row">${btn("less", "−")}<input id="total" type="text" readonly autocomplete="off" value="${g.a[x]}" data-id="${x}" data-partner="${partner ?? ""}">${btn("more", "+")}</div>
  ${paired ? "" : `<label class="pull"><input type="checkbox" id="pull" ${autoPull ? "checked" : ""}>Auto-pull from connected territories</label>`}
  <p id="source"></p></div>`;
 }
@@ -78,14 +73,14 @@ function updateControls() {
   const x = +field.dataset.id,
     partner = field.dataset.partner === "" ? null : +field.dataset.partner;
   const r = limits(g, g.p, x, autoPull, partner, near);
+  field.value = String(g.a[x]);
   field.min = r.min;
   field.max = r.max;
   $('[data-op="less"]').disabled = g.a[x] <= r.min;
-  $('[data-op="more"]').disabled = $('[data-op="max"]').disabled =
-    g.a[x] >= r.max;
+  $('[data-op="more"]').disabled = g.a[x] >= r.max;
   const from = r.sources.find((y) => g.a[y] > 1);
   $("#source").textContent = r.pool
-    ? "Using reserves first. Max adds remaining reserves."
+    ? "Using reserves first."
     : from != null
       ? "Next troop from " + title(from) + "."
       : "No additional troops available.";
@@ -131,17 +126,60 @@ document.addEventListener("input", (e) => {
     autoPull = e.target.checked;
     updateControls();
   }
-  if (
-    e.target.id === "total" &&
-    e.target.validity.valid &&
-    e.target.value !== ""
-  )
-    changeTotal(e.target.valueAsNumber);
 });
-document.addEventListener("change", (e) => {
-  if (e.target.id === "total") changeTotal(e.target.valueAsNumber);
+let repeating;
+function releaseStep() {
+  clearTimeout(repeating);
+  repeating = undefined;
+}
+function step(button) {
+  const field = $("#total");
+  if (field && button.isConnected && !button.disabled)
+    changeTotal(
+      g.a[+field.dataset.id] + (button.dataset.op === "more" ? 1 : -1),
+    );
+}
+document.addEventListener("pointerdown", (e) => {
+  const button = e.target.closest('[data-op="more"],[data-op="less"]');
+  if (!button || button.disabled || !e.isPrimary || e.button !== 0) return;
+  releaseStep();
+  button.setPointerCapture(e.pointerId);
+  button.addEventListener("lostpointercapture", releaseStep, { once: true });
+  step(button);
+  const repeat = () => {
+    if (
+      !button.isConnected ||
+      button.disabled ||
+      !button.hasPointerCapture(e.pointerId)
+    )
+      return releaseStep();
+    step(button);
+    repeating = setTimeout(repeat, 95);
+  };
+  repeating = setTimeout(repeat, 380);
 });
-
+for (const event of ["pointerup", "pointercancel", "blur"])
+  window.addEventListener(event, releaseStep);
+document.addEventListener("visibilitychange", releaseStep);
+function die(n) {
+  const pips = ["", "5", "37", "357", "1379", "13579", "134679"][n];
+  return (
+    '<span class="die" role="img" aria-label="' +
+    n +
+    '">' +
+    [...pips]
+      .map(
+        (k) =>
+          '<i style="grid-area:' +
+          Math.ceil(k / 3) +
+          " / " +
+          (((k - 1) % 3) + 1) +
+          '"></i>',
+      )
+      .join("") +
+    "</span>"
+  );
+}
 async function request(op = "sync", data = {}) {
   if (saving && op !== "adjust" && !data.refresh) {
     if (op === "sync" && !Object.hasOwn(data, "code")) return;
@@ -219,7 +257,7 @@ async function request(op = "sync", data = {}) {
       old?.round !== g?.round ||
       oldCode !== code
     ) {
-      i = j = undefined;
+      source = i = j = undefined;
       selected = [];
       if (!chat) dialog.close();
     }
@@ -328,9 +366,14 @@ function scale(f, x, y, e) {
 }
 function pick(x) {
   let own = g.o[x] === g.p;
-  if (g.phase === "Fortify" && own && i != null && i !== x && j == null) j = x;
-  else if (g.phase === "Attack" && !own && i != null && near[i].includes(x))
-    j = x;
+  if (g.phase === "Fortify" && source != null) {
+    try {
+      limits(g, g.p, x, false, source, near);
+    } catch {
+      source = undefined;
+    }
+  }
+  if (g.phase === "Attack" && !own && i != null && near[i].includes(x)) j = x;
   else {
     i = own ? x : undefined;
     j = undefined;
@@ -347,10 +390,12 @@ function pick(x) {
   );
 }
 function panel() {
+  releaseStep();
   let { phase: h, p, turn, names, pool, dice } = g;
+  const count = (x) => title(x) + " (" + g.a[x] + ")";
   let a =
     i != null
-      ? "<h3>" + title(i) + (j != null ? " → " + title(j) : "") + "</h3>"
+      ? "<h3>" + count(i) + (j != null ? " → " + count(j) : "") + "</h3>"
       : "";
   let t =
     "<small>" +
@@ -406,31 +451,41 @@ function panel() {
         (j != null
           ? Array.from({ length: Math.min(3, g.a[i] - 1) }, (_, x) =>
               btn("dice-" + (x + 1), "Roll " + (x + 1), true),
-            ).join("") || "Need more troops"
+            ).join("") ||
+            "<p>Choose another source with at least two troops.</p>"
           : "") +
-        "<hr>" +
-        btn("advance", "Finish attacks");
+        (j != null
+          ? "<div>" + btn("finishBattle", "Finish battle") + "</div>"
+          : "<hr>" + btn("endAttacks", "End attack phase"));
     if (h === "Occupy")
       t +=
         "<p>One troop moved into " +
         title(g.pair[1]) +
         ". Adjust its total before continuing.</p>" +
         controls(g.pair[1]) +
-        btn("finishOccupy", "Continue", true);
+        btn("finishOccupy", "Finish battle", true);
     if (h === "Fortify")
       t +=
-        "<p>Select a territory to adjust it, or choose a source then a connected destination.</p>" +
-        (j != null
-          ? "<p>Source · " + title(i) + "</p>" + controls(j, i)
-          : i != null
-            ? controls(i)
-            : "") +
+        (source != null && i == null
+          ? "<p>Source · " +
+            count(source) +
+            ". Select a connected destination.</p>" +
+            btn("clearSource", "Clear source")
+          : "") +
+        "<p>Select a territory to adjust its troops. To transfer from a specific territory, select it as your source first.</p>" +
+        (i == null
+          ? ""
+          : (source != null ? "<p>Source · " + title(source) + "</p>" : "") +
+            controls(i, source) +
+            (source != null
+              ? btn("clearSource", "Clear source")
+              : btn("setSource", "Use as source"))) +
         "<hr>" +
         btn("end", "End turn", true);
   }
   if (dice)
     t +=
-      "<small>" +
+      '<div class="results"><small>Last roll · ' +
       title(dice[2]) +
       " → " +
       title(dice[3]) +
@@ -438,13 +493,17 @@ function panel() {
       dice
         .slice(0, 2)
         .map(
-          (d, x) =>
+          (roll, x) =>
+            '<div class="diceRow ' +
+            (x ? "defense" : "attack") +
+            '"><span>' +
             (x ? "Defense" : "Attack") +
-            ' <b style="font-size:24px">' +
-            d.map((v) => String.fromCodePoint(9855 + v)).join(" ") +
-            "</b>",
+            "</span>" +
+            roll.map(die).join("") +
+            "</div>",
         )
-        .join("<br>");
+        .join("") +
+      "</div>";
   $(".panel").innerHTML = t;
   updateControls();
 }
@@ -581,16 +640,32 @@ document.onclick = (e) => {
   }
   if (op === "vote" || op === "cancel") dialog.close();
   if (op === "finishOccupy") return request("move", { k: 0 });
-  if (["max", "more", "less"].includes(op)) {
-    const f = $("#total"),
-      value = g.a[+f.dataset.id];
-    return changeTotal(
-      op === "max"
-        ? ["Setup", "Deploy"].includes(g.phase) && g.pool
-          ? value + g.pool
-          : +f.max
-        : value + (op === "more" ? 1 : -1),
+  if (op === "more" || op === "less") {
+    if (e.detail === 0) step(e.target.closest("button"));
+    return;
+  }
+  if (op === "finishBattle") {
+    i = j = undefined;
+    board();
+    panel();
+    return;
+  }
+  if (op === "endAttacks")
+    return popup(
+      "<h2>End attack phase?</h2><p>You can keep fighting until you move to fortification.</p>" +
+        btn("close", "Keep attacking") +
+        btn("fortify", "Move to fortification", true),
     );
+  if (op === "fortify") {
+    dialog.close();
+    return request("advance");
+  }
+  if (op === "setSource" || op === "clearSource") {
+    source = op === "setSource" ? i : undefined;
+    if (source != null) i = undefined;
+    panel();
+    board();
+    return;
   }
   if (op === "plus" || op === "minus" || op === "fit")
     return scale(op === "fit" ? 0 : op === "plus" ? 1.35 : 1 / 1.35);
@@ -620,7 +695,7 @@ document.onpointerup =
   window.onblur =
     () => (tip.hidden = true);
 document.oncontextmenu = (e) => {
-  if (e.target.closest(".player")) e.preventDefault();
+  if (e.target.closest(".player,.troop-editor button")) e.preventDefault();
 };
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {
