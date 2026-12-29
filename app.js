@@ -307,7 +307,24 @@ function render() {
   const focusChat = chat && document.activeElement?.id === "msg";
   const cursor = focusChat ? $("#msg").selectionStart : null;
   if ($(".map")) scroll = [$(".map").scrollLeft, $(".map").scrollTop];
-  main.innerHTML = `<header><img src="./192.png"><strong>RISK</strong><nav>${who ? (g ? btn("home", "My games") + btn("chatOpen", "Group chat") + btn("rules", "Rules") : who + btn("logout", "Sign out")) : ""}</nav></header>`;
+  const roomInfo = !g
+    ? ""
+    : code === "TEST"
+      ? "<small>Test · Playing as " +
+        g.names[g.p] +
+        "</small>" +
+        btn("switchSeat", "Switch player")
+      : "<small>Room " +
+        code +
+        " / Game " +
+        (g.round + 1) +
+        "</small>" +
+        btn("copy", "Copy code");
+  const newGame =
+    g && g.phase !== "Lobby"
+      ? btn("new", "New game" + (g.votes.length ? " · " + g.votes.length : ""))
+      : "";
+  main.innerHTML = `<header><img src="./192.png"><strong>RISK</strong>${roomInfo}<nav>${who ? (g ? btn("home", "My games") + newGame + btn("chatOpen", "Chat") + btn("rules", "Rules") : who + btn("logout", "Sign out")) : ""}</nav></header>`;
   if (!who) {
     main.innerHTML += `<div class=hero><div class=globe><small>World command &nbsp; / &nbsp; 02–06 players</small><h1>Take the map.<br>Hold the world.</h1></div><section><small>Command access</small><h2>Online multiplayer</h2><form id=auth>${pending ? '<label for=user>Choose your player name</label><input id=user required maxlength=18 minlength=3 placeholder="3–18 letters, digits, _ or -"><button class=hot>Start playing</button>' : '<label for=email>Email address</label><input id=email type=email autocomplete=email placeholder="you@example.com" required><button class=hot>Email me a sign-in link</button>'}</form>${pending ? btn("logout", "Sign out") : ""}<p id=notice role=status>${pending ? "Other players see this name. Your email stays private." : "New or returning player? Use the same email on any device. No password needed."}</p></section></div>`;
     return;
@@ -317,16 +334,16 @@ function render() {
     return;
   }
   let { names, phase: h, p, turn, ready, rev } = g;
-  main.innerHTML += `<div class=row>${code === "TEST" ? "<small>Test · Playing as " + names[p] + "</small>" + btn("switchSeat", "Switch player") : "<small>Room " + code + " / Game " + (g.round + 1) + "</small>" + btn("copy", "Copy code")}<div class=right></div>${h === "Lobby" ? "" : btn("new", "New game" + (g.votes.length ? " · " + g.votes.length : ""))}</div>`;
   if (h === "Lobby") {
     main.innerHTML += `<div class=hero><div class=globe><small>Invite with code</small><h1>${code}</h1></div><div class="sidebar"><section class="gameTools"><h2>Lobby · ${names.length}/6</h2>${names.map((n, x) => "<p>" + n + (x ? "" : " · Host") + "</p>").join("")}${p ? "Waiting for the host" : names.length > 1 ? btn("start", "Assign territories", true) : "Waiting for another player"}</section></div></div>`;
     sidebar(focusChat, cursor);
     return;
   }
   let active = !["Roll", "Setup", "Victory"].includes(h);
-  main.innerHTML += `<div class="row bar">${names.map((n, x) => `<button class=player data-p="${x}" style="--c:${color(x)}">${active && turn === x && mine() ? "<span class=dot></span>" : ""}${n}${x === p ? " (you)" : ""} ${h === "Setup" ? (ready.includes(x) ? "✓" : "…") : active && !g.o.includes(x) ? " · out" : turn === x ? "◀" : ""}</button>`).join("")}</div>
+  const players = `<div class="row bar">${names.map((n, x) => `<button class=player data-p="${x}" style="--c:${color(x)}">${active && turn === x && mine() ? "<span class=dot></span>" : ""}${n}${x === p ? " (you)" : ""} ${h === "Setup" ? (ready.includes(x) ? "✓" : "…") : active && !g.o.includes(x) ? " · out" : turn === x ? "◀" : ""}</button>`).join("")}</div> `;
+  main.innerHTML += `
 ${h === "Victory" ? "<section class=globe><small>World secured</small><h1>" + names[turn] + " wins</h1>" + btn("new", "New game", true) + "</section>" : ""}
-<div class=grid><div class="gameTools"><section class=panel></section><section class=hand></section></div><div class=boardArea><div class=map></div><div class="row tools">${btn("minus", "−") + btn("fit", "Fit") + btn("plus", "＋")}<small>Drag to pan · Hold a name for intel</small></div></div><div class="sidebar"></div></div>`;
+<div class=grid><div class="gameTools">${players}<section class=panel></section><section class=hand></section></div><div class=boardArea><div class=map></div><div class="row tools">${btn("minus", "−") + btn("fit", "Fit") + btn("plus", "＋")}<small>Drag to pan · Hold a name for intel</small></div></div><div class="sidebar"></div></div>`;
   board();
   panel();
   cards();
@@ -463,11 +480,7 @@ function panel() {
     if (h === "Attack") {
       const support = i == null ? null : attackSupport(g, i, true, near);
       t +=
-        "<p>Select your source, then a linked opponent. Defense rolls automatically.</p>" +
         a +
-        (support
-          ? `<p>${support.available} available to attack${support.donors.length ? " · First support from " + title(support.donors[0]) : ""}</p>`
-          : "") +
         (j != null
           ? Array.from({ length: Math.min(3, support.available) }, (_, x) =>
               btn("dice-" + (x + 1), "Roll " + (x + 1), true),
@@ -479,12 +492,7 @@ function panel() {
           : "<hr>" + btn("fortify", "Move to fortification", true));
     }
     if (h === "Occupy")
-      t +=
-        "<p>One troop moved into " +
-        title(g.pair[1]) +
-        ". Adjust its total before continuing.</p>" +
-        controls(g.pair[1]) +
-        btn("finishOccupy", "Finish battle", true);
+      t += controls(g.pair[1]) + btn("finishOccupy", "Finish battle", true);
     if (h === "Fortify")
       t +=
         (source != null && i == null
@@ -545,7 +553,7 @@ function sidebar(focus = false, cursor = null) {
   if (!$("#roomChat"))
     side.insertAdjacentHTML(
       "beforeend",
-      `<section id="roomChat"><div class="row"><h2>Group chat</h2>${btn("chatBack", "Close")}</div><div class="feed" role="log" aria-label="Room messages"></div><form id="chatForm"><input id="msg" maxlength="400" aria-label="Message the room" placeholder="Message the room" required autocomplete="off"><button class="hot">Send</button></form></section>`,
+      `<section id="roomChat"><div class="row"><h2>Chat</h2>${btn("chatBack", "Close")}</div><div class="feed" role="log" aria-label="Room messages"></div><form id="chatForm"><input id="msg" maxlength="400" aria-label="Message the room" placeholder="Message the room" required autocomplete="off"><button class="hot">Send</button></form></section>`,
     );
   $("#roomChat").hidden = !chat;
   if (chat) {
@@ -600,7 +608,7 @@ function cards() {
         : btn("trade-44", "Redeem +" + bonus, true);
   }
   const offset = tray.querySelector(".deck")?.scrollLeft ?? 0;
-  tray.innerHTML = `<div class="row"><strong>My cards · ${hand.length}</strong><small>${redeem ? selected.length + " / 3 selected" : "Trade during deployment"}</small></div>
+  tray.innerHTML = `<div class="row"><strong>My cards · ${hand.length}</strong><small>${redeem ? selected.length + " / 3 selected" : ""}</small></div>
  <div class="deck">${hand.map((x) => `<button class="gameCard" data-op="card-${x}" aria-pressed="${selected.includes(x)}" ${redeem ? "" : "disabled"}><strong>${x >= 42 ? "Wild" : title(x)}</strong>${cardArt(x, sites)}<span>${x >= 42 ? "Any unit" : ["Infantry", "Cavalry", "Artillery"][x % 3]}</span></button>`).join("")}</div>
  <div class="redeem" aria-live="polite">${action}</div>
 `;

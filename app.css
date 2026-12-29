@@ -155,17 +155,10 @@ form input {
 }
 .grid {
   display: grid;
-  grid-template-columns: clamp(274px, 21vw, 320px) minmax(0, 1fr);
+  grid-template-columns: 1fr;
   align-items: start;
   gap: 16px;
   margin: 16px 0;
-}
-.grid.withChat {
-  grid-template-columns: clamp(274px, 21vw, 320px) minmax(0, 1fr) clamp(
-      260px,
-      19vw,
-      320px
-    );
 }
 .grid > * {
   min-width: 0;
@@ -219,10 +212,8 @@ form input {
   border-bottom: 1px solid var(--line);
 }
 .bar {
-  margin: 12px 0;
-}
-.right {
-  margin-left: auto;
+  margin: 0 0 10px;
+  gap: 6px;
 }
 .selected {
   border-color: var(--lime);
@@ -241,7 +232,6 @@ svg text {
 }
 @media (max-width: 950px) {
   .grid,
-  .grid.withChat,
   .hero {
     grid-template-columns: 1fr;
   }
@@ -265,6 +255,13 @@ svg text {
   }
   .map {
     max-height: 48dvh;
+  }
+  .grid > .gameTools {
+    display: contents;
+  }
+  .bar {
+    order: -2;
+    margin: 0;
   }
   .boardArea {
     order: -1;
@@ -297,7 +294,7 @@ svg text {
 }
 @media (min-width: 951px) {
   main:has(.map) {
-    max-width: 1920px;
+    max-width: 2260px;
   }
   .map {
     max-height: none;
@@ -556,15 +553,79 @@ nav [aria-expanded="true"] {
   }
 }
 @media (min-width: 951px) and (max-width: 1199px) {
-  .grid.withChat {
-    grid-template-columns: 252px minmax(0, 1fr) 228px;
-    gap: 8px;
-  }
-  .grid.withChat .panel,
+  .grid .panel,
   .grid.withChat #roomChat {
     padding: 10px;
   }
 }
 .hero #roomChat {
   margin-top: 12px;
+}
+
+.gameTools .player {
+  padding: 9px 10px;
+  font-size: 14px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+main:has(.map) header {
+  margin-bottom: 0;
+  padding-block: 12px;
+}
+main:has(.map) .grid {
+  margin-top: 12px;
+}
+@media (min-width: 951px) {
+  html {
+    scrollbar-gutter: stable;
+  }
+  main:has(.map) {
+    --controls: clamp(252px, 20vw, 320px);
+    --chat: clamp(228px, 18vw, 320px);
+    --spacing: clamp(8px, 1vw, 16px);
+  }
+  .grid {
+    gap: var(--spacing);
+    grid-template-columns: var(--controls) minmax(0, 1fr) var(--chat);
+  }
+  /* Keep the board track identical while centering the two visible columns. */
+  .grid:not(.withChat) > :is(.gameTools, .boardArea) {
+    position: relative;
+    left: calc((var(--chat) + var(--spacing)) / 2);
+  }
+  .grid .panel h2 {
+    margin: 6px 0 12px;
+  }
+  .grid .panel h3 {
+    margin: 8px 0 12px;
+  }
+  .grid .bar .player {
+    flex: 1 1 45%;
+  }
+}
+@media (max-width: 1100px) {
+  header:has([data-op="chatOpen"]) {
+    gap: 6px;
+  }
+  header:has([data-op="chatOpen"]) button {
+    font-size: 13px;
+    padding: 9px 10px;
+  }
+  header small {
+    font-size: 10px;
+    letter-spacing: 1px;
+  }
+}
+@media (max-width: 700px) {
+  header:has([data-op="chatOpen"]) nav {
+    width: 100%;
+    justify-content: space-between;
+  }
+  header:has([data-op="chatOpen"]) small {
+    order: 1;
+  }
+  header:has([data-op="chatOpen"]) button[data-op="switchSeat"],
+  header button[data-op="copy"] {
+    margin-left: auto;
+  }
 }
