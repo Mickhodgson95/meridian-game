@@ -277,3 +277,17 @@ svg text {
     margin: 6px 0;
   }
 }
+.land {
+  cursor: pointer;
+}
+.land:hover {
+  filter: brightness(1.1);
+}
+@media (min-width: 951px) {
+  main:has(.map) {
+    max-width: 1920px;
+  }
+  .map {
+    max-height: max(72vh, min(54.4vw - 194px, 915px));
+  }
+}

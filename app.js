@@ -1,3 +1,4 @@
+import { drawBoard } from "./board.js";
 import { sites, near, zones, bonus } from "./map.js";
 navigator.serviceWorker?.register("./sw.js");
 const $ = (s) => document.querySelector(s),
@@ -154,24 +155,8 @@ ${h === "Victory" ? "<section class=globe><small>World secured</small><h1>" + na
   panel();
 }
 function board() {
-  const xy = (x) => [
-      600 + (sites[x][1] * 10) / 3,
-      300 - (sites[x][2] * 10) / 3,
-    ],
-    m = $(".map");
-  m.innerHTML = `<svg width="${zoom * 100}%" viewBox="0 0 1200 500"><image href="./atlas.svg" width="1200" height="500"/>${sites
-    .map((s, x) =>
-      s
-        .slice(4)
-        .map((y) => {
-          let [a, b] = xy(x),
-            [c, d] = xy(y);
-          return `<path d="${x === 0 && y === 32 ? "M" + a + " " + b + "H0M" + c + " " + d + "H1200" : "M" + a + " " + b + "L" + c + " " + d}" stroke="${[x, y].includes(i) ? "#efffaa" : "#91a9ae"}" stroke-dasharray="5 4" stroke-width="2"/>`;
-        })
-        .join(""),
-    )
-    .join("")}
-${sites.map((s, x) => `<g class=node data-x="${x}" transform="translate(${xy(x)})"><circle r="16" fill="${color(g.o[x])}" stroke="${[i, j].includes(x) ? "white" : "#09151d"}" stroke-width="3"/><text y="5" text-anchor="middle" font-size="15" font-weight="800">${g.a[x] ?? "?"}</text><text y="29" fill="white" stroke="#09151d" paint-order="stroke" stroke-width="3" font-size="12" text-anchor="middle">${s[0]}</text></g>`).join("")}</svg>`;
+  const m = $(".map");
+  m.innerHTML = drawBoard(sites, g, color, i, j, zoom);
   m.scrollTo(...scroll);
   m.onwheel = (e) => {
     e.preventDefault();
