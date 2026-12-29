@@ -1,3 +1,4 @@
+import { adjust, limits } from "./troops.js";
 import { drawBoard } from "./board.js?v=photo-2";
 import { sites, near, zones, bonus } from "./map.js?v=photo-1";
 navigator.serviceWorker?.register("./sw.js");
@@ -48,7 +49,106 @@ function flash(t) {
   clearTimeout(timer);
   timer = setTimeout(() => (o.hidden = true), 3500);
 }
+let autoPull = true,
+  edits = [],
+  saving = null;
+function flush() {
+  if (saving) return saving;
+  saving = (async () => {
+    while (edits.length) await request("adjust", { c: edits.splice(0, 64) });
+  })().finally(() => (saving = null));
+  return saving;
+}
+function controls(x, partner) {
+  let range;
+  try {
+    range = limits(g, g.p, x, autoPull, partner, near);
+  } catch {
+    return "<p>No friendly route. Choose another territory.</p>";
+  }
+  const paired = partner != null || g.phase === "Occupy";
+  return `<div class="troop-editor"><label for="total">${title(x)} · troops</label>
+ <div class="row">${btn("less", "−")}<input id="total" type="number" min="${range.min}" max="${range.max}" value="${g.a[x]}" data-id="${x}" data-partner="${partner ?? ""}">${btn("more", "+")}${btn("max", "Max")}</div>
+ ${paired ? "" : `<label class="pull"><input type="checkbox" id="pull" ${autoPull ? "checked" : ""}>Auto-pull from connected territories</label>`}
+ <p id="source"></p></div>`;
+}
+function updateControls() {
+  const field = $("#total");
+  if (!field) return;
+  const x = +field.dataset.id,
+    partner = field.dataset.partner === "" ? null : +field.dataset.partner;
+  const r = limits(g, g.p, x, autoPull, partner, near);
+  field.min = r.min;
+  field.max = r.max;
+  $('[data-op="less"]').disabled = g.a[x] <= r.min;
+  $('[data-op="more"]').disabled = $('[data-op="max"]').disabled =
+    g.a[x] >= r.max;
+  const from = r.sources.find((y) => g.a[y] > 1);
+  $("#source").textContent = r.pool
+    ? "Using reserves first. Max adds remaining reserves."
+    : from != null
+      ? "Next troop from " + title(from) + "."
+      : "No additional troops available.";
+  if (
+    (g.phase === "Fortify" || (g.phase === "Deploy" && !r.refund)) &&
+    r.sources.length
+  )
+    $("#source").textContent +=
+      " Decrease sends troops to " + title(r.sources[0]) + ".";
+  if ($("#remaining")) $("#remaining").textContent = g.pool;
+  if ($("#advanceTroops")) $("#advanceTroops").hidden = !!g.pool;
+}
+function changeTotal(total) {
+  const f = $("#total");
+  if (!f) return;
+  const x = +f.dataset.id;
+  if (
+    (busy && !saving) ||
+    !Number.isSafeInteger(total) ||
+    total < +f.min ||
+    total > +f.max
+  ) {
+    f.value = g.a[x];
+    return;
+  }
+  f.value = total;
+  if (total === g.a[x]) return;
+  const edit = {
+    i: x,
+    total,
+    auto: autoPull,
+    partner: f.dataset.partner === "" ? null : +f.dataset.partner,
+  };
+  adjust(g, g.p, edit, near);
+  for (const node of document.querySelectorAll(".node[data-x]"))
+    node.querySelector("text").textContent = g.a[node.dataset.x] ?? "?";
+  updateControls();
+  edits.push(edit);
+  flush();
+}
+document.addEventListener("input", (e) => {
+  if (e.target.id === "pull") {
+    autoPull = e.target.checked;
+    updateControls();
+  }
+  if (
+    e.target.id === "total" &&
+    e.target.validity.valid &&
+    e.target.value !== ""
+  )
+    changeTotal(e.target.valueAsNumber);
+});
+document.addEventListener("change", (e) => {
+  if (e.target.id === "total") changeTotal(e.target.valueAsNumber);
+});
+
 async function request(op = "sync", data = {}) {
+  if (saving && op !== "adjust" && !data.refresh) {
+    if (op === "sync" && !Object.hasOwn(data, "code")) return;
+    const previous = g;
+    await saving;
+    if (g !== previous) return;
+  }
   if (busy && op !== "sync") return;
   if (op !== "sync") busy = true;
   let id = ++version;
@@ -86,6 +186,18 @@ async function request(op = "sync", data = {}) {
     }
     let signature = JSON.stringify(v);
     if (op === "sync" && signature === prev) return;
+    if (op === "adjust") {
+      g.rev = v.g.rev;
+      prev = signature;
+      if (
+        !edits.length &&
+        (g.phase !== v.g.phase || JSON.stringify(g.a) !== JSON.stringify(v.g.a))
+      ) {
+        g = v.g;
+        render();
+      }
+      return;
+    }
     let old = g,
       oldCode = code;
     if (v.rooms) {
@@ -117,6 +229,16 @@ async function request(op = "sync", data = {}) {
     prev = signature;
   } catch (e) {
     if (id !== version) return;
+    if (op === "adjust") {
+      edits = [];
+      prev = "";
+      busy = false;
+      i = j = undefined;
+      g.rev = -1;
+      flash("Troop changes could not be saved. Refreshing board.");
+      await request("sync", { code, refresh: true });
+      return;
+    }
     if (!who && !pending) {
       render();
       $("#notice").textContent =
@@ -226,9 +348,6 @@ function pick(x) {
 }
 function panel() {
   let { phase: h, p, turn, names, pool, dice } = g;
-  let amount = (max, val = 1) =>
-    `<input aria-label="Armies" type=number id=k min=0 max=${max} value=${val}>` +
-    btn("max", "Max");
   let a =
     i != null
       ? "<h3>" + title(i) + (j != null ? " → " + title(j) : "") + "</h3>"
@@ -258,29 +377,28 @@ function panel() {
       "</p>" +
       (g.ready.includes(p)
         ? "Ready · Waiting for others"
-        : "<p>" +
+        : '<p><span id="remaining">' +
           pool +
-          " remaining. Select your territories to adjust troops.</p>" +
-          a +
-          (a
-            ? amount(Math.max(pool, g.a[i] - 1)) +
-              btn("place", "Add") +
-              btn("remove", "Remove")
-            : "") +
-          (!pool ? btn("ready", "Ready", true) : ""));
+          "</span> remaining. Select a territory to adjust its total.</p>" +
+          (a ? controls(i) : "") +
+          '<div id="advanceTroops" ' +
+          (pool ? "hidden" : "") +
+          ">" +
+          btn("ready", "Ready", true) +
+          "</div>");
   else if (h === "Victory") t = "Campaign complete";
   else if (mine()) {
     if (h === "Deploy")
       t +=
-        "<p>Place " +
+        '<p><span id="remaining">' +
         pool +
-        " troops. Trade sets via Cards.</p>" +
-        a +
-        (pool
-          ? a
-            ? amount(pool) + btn("place", "Place", true)
-            : "Choose a friendly territory"
-          : btn("advance", "Begin attacks", true));
+        "</span> in reserve. Select a friendly territory. Trade sets via Cards.</p>" +
+        (a ? controls(i) : "") +
+        '<div id="advanceTroops" ' +
+        (pool ? "hidden" : "") +
+        ">" +
+        btn("advance", "Begin attacks", true) +
+        "</div>";
     if (h === "Attack")
       t +=
         "<p>Select your source, then a linked opponent. Defense rolls automatically.</p>" +
@@ -296,14 +414,17 @@ function panel() {
       t +=
         "<p>One troop moved into " +
         title(g.pair[1]) +
-        ". Add more?</p>" +
-        amount(g.a[g.pair[0]] - 1, 0) +
-        btn("move", "Confirm", true);
+        ". Adjust its total before continuing.</p>" +
+        controls(g.pair[1]) +
+        btn("finishOccupy", "Continue", true);
     if (h === "Fortify")
       t +=
-        "<p>Choose two connected friendly territories. Repeat as needed.</p>" +
-        a +
-        (j != null ? amount(g.a[i] - 1) + btn("move", "Move") : "") +
+        "<p>Select a territory to adjust it, or choose a source then a connected destination.</p>" +
+        (j != null
+          ? "<p>Source · " + title(i) + "</p>" + controls(j, i)
+          : i != null
+            ? controls(i)
+            : "") +
         "<hr>" +
         btn("end", "End turn", true);
   }
@@ -325,6 +446,7 @@ function panel() {
         )
         .join("<br>");
   $(".panel").innerHTML = t;
+  updateControls();
 }
 function popup(html) {
   dialog.innerHTML = btn("close", "Close") + html;
@@ -373,7 +495,7 @@ document.onclick = (e) => {
   if (!op) return;
   let [act, num] = op.split("-"),
     x = +num,
-    k = Number($("#k")?.value);
+    k = 0;
   if (op === "test" && canTest)
     return popup(
       "<h2>Test Game</h2><p>You control every player. Turns switch automatically. This game saves separately.</p>" +
@@ -458,11 +580,22 @@ document.onclick = (e) => {
     return request("trade", { i: x, c: selected });
   }
   if (op === "vote" || op === "cancel") dialog.close();
-  if (op === "max") return ($("#k").value = $("#k").max);
+  if (op === "finishOccupy") return request("move", { k: 0 });
+  if (["max", "more", "less"].includes(op)) {
+    const f = $("#total"),
+      value = g.a[+f.dataset.id];
+    return changeTotal(
+      op === "max"
+        ? ["Setup", "Deploy"].includes(g.phase) && g.pool
+          ? value + g.pool
+          : +f.max
+        : value + (op === "more" ? 1 : -1),
+    );
+  }
   if (op === "plus" || op === "minus" || op === "fit")
     return scale(op === "fit" ? 0 : op === "plus" ? 1.35 : 1 / 1.35);
   if (act === "dice") return request("attack", { i, j, k: x });
-  if (op === "remove") return request("place", { i, k: -k });
+
   request(op, { i, j, k });
 };
 document.onpointerdown = (e) => {
@@ -575,6 +708,8 @@ async function start() {
     version++;
     prev = "";
     pending = false;
+    edits = [];
+    autoPull = true;
     who = g = code = undefined;
     dialog.close();
     tip.hidden = true;

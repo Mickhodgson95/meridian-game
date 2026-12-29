@@ -291,3 +291,36 @@ svg text {
     max-height: max(72vh, min(57.3vw - 204px, 970px));
   }
 }
+.pull {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+  font: 14px/1.35 system-ui;
+  text-transform: none;
+  letter-spacing: normal;
+  color: #e4f1f2;
+}
+.pull input {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  accent-color: var(--lime);
+}
+.troop-editor .row {
+  gap: 5px;
+}
+.troop-editor button {
+  padding: 10px 12px;
+}
+#total {
+  width: 92px;
+  padding: 10px;
+  font-weight: 700;
+}
+#total::-webkit-inner-spin-button {
+  opacity: 1;
+}
+#source {
+  font-size: 13px;
+}
