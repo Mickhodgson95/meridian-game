@@ -1,5 +1,5 @@
-import { drawBoard } from "./board.js";
-import { sites, near, zones, bonus } from "./map.js";
+import { drawBoard } from "./board.js?v=photo-1";
+import { sites, near, zones, bonus } from "./map.js?v=photo-1";
 navigator.serviceWorker?.register("./sw.js");
 const $ = (s) => document.querySelector(s),
   main = $("main"),
@@ -410,7 +410,7 @@ document.onclick = (e) => {
   if (op === "close") return dialog.close();
   if (op === "rules")
     return popup(
-      "<h2>World command</h2><p>Control all 42 sites. Lines show attack routes, including Alaska to Siberia across the map edge. Higher rolls win pairwise, defender wins ties. Leave one troop behind. Capture at least once to draw one card at turn end if available.</p><p>Deploy at least 3 or one per 3 sites rounded down. Whole regions add troops.</p>" +
+      "<h2>World command</h2><p>Control all 42 sites. Shared borders and dotted sea routes allow attacks. Select a territory to see its links, including Alaska to Kamchatka across the map edge. Higher rolls win pairwise, defender wins ties. Leave one troop behind. Capture at least once to draw one card at turn end if available.</p><p>Deploy at least 3 or one per 3 sites rounded down. Whole regions add troops.</p>" +
         zones
           .map(
             (z, i) =>

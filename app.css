@@ -288,6 +288,6 @@ svg text {
     max-width: 1920px;
   }
   .map {
-    max-height: max(72vh, min(54.4vw - 194px, 915px));
+    max-height: max(72vh, min(57.3vw - 204px, 970px));
   }
 }
