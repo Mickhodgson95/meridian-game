@@ -44,13 +44,23 @@ const outlines = [
   "1105,622 1136,632 1150,620 1201,644 1227,634 1198,658 1201,677 1163,658 1144,645 1101,644",
   "1094,696 1094,750 1145,750 1132,823 1097,780 1058,789 1025,808 1013,746 1027,728 1066,715",
 ];
+function numberInk(hex) {
+  const [r, g, b] = hex
+    .slice(1)
+    .match(/../g)
+    .map((h) => {
+      const v = parseInt(h, 16) / 255;
+      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? "#000" : "#fff";
+}
 const palette = [
-  "#efd070",
-  "#df8892",
-  "#98afdc",
-  "#d9977e",
-  "#90c49b",
-  "#baa2d7",
+  "#f1d785",
+  "#e49aa2",
+  "#a7bbe1",
+  "#dfa791",
+  "#a1cdb0",
+  "#c4b0dd",
 ];
 function edge(a, b) {
   if (a[0] > b[0] || (a[0] === b[0] && a[1] > b[1]))
@@ -126,7 +136,7 @@ export function drawBoard(sites, g, color, i, j, zoom) {
           ? [words[0], words.slice(1).join(" ")]
           : [name];
     markers.push(
-      `<g class="node" data-x="${x}" transform="translate(${a} ${b})"><title>${name}</title>${active ? '<circle r="20" fill="#ffee6c" stroke="#282016" stroke-width="2"/>' : ""}<circle r="14" fill="${owner}" stroke="#22201d" stroke-width="2"/><text y="5" font-size="14" font-weight="800">${g.a[x] ?? "?"}</text>${lines.map((line, k) => `<text y="${27 + k * 13}" font-family="Georgia,serif" font-weight="bold" font-size="13" fill="#241e17" stroke="#fff2ce" stroke-width="2.7" paint-order="stroke">${line}</text>`).join("")}</g>`,
+      `<g class="node" data-x="${x}" transform="translate(${a} ${b})"><title>${name}</title>${active ? '<circle r="20" fill="#ffee6c" stroke="#282016" stroke-width="2"/>' : ""}<circle r="14" fill="${owner}" stroke="#22201d" stroke-width="2"/><text y="5" fill="${numberInk(owner)}" font-size="14" font-weight="800">${g.a[x] ?? "?"}</text>${lines.map((line, k) => `<text y="${27 + k * 13}" font-family="Georgia,serif" font-weight="bold" font-size="13" fill="#241e17" stroke="#fff2ce" stroke-width="2.7" paint-order="stroke">${line}</text>`).join("")}</g>`,
     );
   });
   return `<svg width="${zoom * 100}%" viewBox="0 80 1280 780" text-anchor="middle" stroke-linejoin="round"><defs>

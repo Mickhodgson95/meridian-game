@@ -1,6 +1,6 @@
 import { tradeValue, tradeOptions } from "./cards.js";
 import { adjust, limits, attackSupport } from "./troops.js?v=hand-1";
-import { drawBoard, cardArt } from "./board.js?v=hand-1";
+import { drawBoard, cardArt } from "./board.js?v=palette-1";
 import { sites, near, zones, bonus } from "./map.js?v=photo-1";
 navigator.serviceWorker?.register("./sw.js");
 const $ = (s) => document.querySelector(s),
@@ -34,7 +34,7 @@ let g,
 const color = (p) =>
     p < 0
       ? "#748892"
-      : ["#c2f27c", "#ff876f", "#67caff", "#d0a3ff", "#ffc05c", "#57efce"][
+      : ["#0047E1", "#D50000", "#252525", "#008A32", "#6500B5", "#FFEA00"][
           g.colors[p]
         ],
   title = (x) => sites[x]?.[0],
