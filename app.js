@@ -15,6 +15,8 @@ let g,
   code,
   who,
   rooms,
+  canTest = false,
+  testRev = null,
   prev = "",
   busy = false,
   i,
@@ -85,6 +87,10 @@ async function request(op = "sync", data = {}) {
     if (op === "sync" && signature === prev) return;
     let old = g,
       oldCode = code;
+    if (v.rooms) {
+      canTest = v.canTest;
+      testRev = v.testRev;
+    }
     ({ who, code, g, rooms } = v);
     if (oldCode !== code) {
       if ($(".map")) $(".map").remove();
@@ -95,6 +101,7 @@ async function request(op = "sync", data = {}) {
       draft = "";
     }
     if (
+      old?.p !== g?.p ||
       old?.phase !== g?.phase ||
       old?.round !== g?.round ||
       oldCode !== code
@@ -130,11 +137,11 @@ function render() {
     return;
   }
   if (!g) {
-    main.innerHTML += `<div class=hero><div class=globe><small>Command centre / ${who}</small><h1>My games</h1>${btn("create", "＋ Create game", true)}</div><section><h2>Join a game</h2><div class=row><input id=code placeholder="Room code" maxlength=10>${btn("join", "Join")}</div><small>Saved rooms · ${rooms.length}</small>${rooms.map((r) => btn("open-" + r.code, (r.mine ? "<span class=dot></span>" : "") + r.code + " · " + r.phase + "<small>" + r.names.join(", ") + "</small>").replace('class=""', 'class="room"')).join("") || "<p>Your games will appear here.</p>"}</section></div>`;
+    main.innerHTML += `<div class=hero><div class=globe><small>Command centre / ${who}</small><h1>My games</h1>${btn("create", "＋ Create game", true)} ${canTest ? btn("test", "Test Game") + (testRev != null ? " " + btn("resumeTest", "Resume test") : "") : ""}</div><section><h2>Join a game</h2><div class=row><input id=code placeholder="Room code" maxlength=10>${btn("join", "Join")}</div><small>Saved rooms · ${rooms.length}</small>${rooms.map((r) => btn("open-" + r.code, (r.mine ? "<span class=dot></span>" : "") + r.code + " · " + r.phase + "<small>" + r.names.join(", ") + "</small>").replace('class=""', 'class="room"')).join("") || "<p>Your games will appear here.</p>"}</section></div>`;
     return;
   }
   let { names, phase: h, p, turn, ready, rev } = g;
-  main.innerHTML += `<div class=row><small>Room ${code} / Game ${g.round + 1}</small>${btn("copy", "Copy code")}<div class=right></div>${h === "Lobby" ? "" : btn("cards", "Cards · " + g.cards[p].length) + btn("new", "New game" + (g.votes.length ? " · " + g.votes.length : ""))}</div>`;
+  main.innerHTML += `<div class=row>${code === "TEST" ? "<small>Test · Playing as " + names[p] + "</small>" + btn("switchSeat", "Switch player") : "<small>Room " + code + " / Game " + (g.round + 1) + "</small>" + btn("copy", "Copy code")}<div class=right></div>${h === "Lobby" ? "" : btn("cards", "Cards · " + g.cards[p].length) + btn("new", "New game" + (g.votes.length ? " · " + g.votes.length : ""))}</div>`;
   if (h === "Lobby") {
     main.innerHTML += `<div class=hero><div class=globe><small>Invite with code</small><h1>${code}</h1></div><section><h2>Lobby · ${names.length}/6</h2>${names.map((n, x) => "<p>" + n + (x ? "" : " · Host") + "</p>").join("")}${p ? "Waiting for the host" : names.length > 1 ? btn("start", "Assign territories", true) : "Waiting for another player"}</section></div>`;
     return;
@@ -382,6 +389,30 @@ document.onclick = (e) => {
   let [act, num] = op.split("-"),
     x = +num,
     k = Number($("#k")?.value);
+  if (op === "test" && canTest)
+    return popup(
+      "<h2>Test Game</h2><p>You control every player. Turns switch automatically. This game saves separately.</p>" +
+        (testRev == null
+          ? ""
+          : "<p>Choosing a player count replaces your saved test game.</p>") +
+        [2, 3, 4, 5, 6]
+          .map((n) => btn("simulate-" + n, n + " players"))
+          .join(" "),
+    );
+  if (op === "resumeTest") return request("sync", { code: "TEST" });
+  if (act === "simulate") {
+    dialog.close();
+    return request("testStart", { count: x, replaceRev: testRev });
+  }
+  if (op === "switchSeat")
+    return popup(
+      "<h2>Switch player</h2>" +
+        g.names.map((n, p) => btn("seat-" + p, n, p === g.p)).join(" "),
+    );
+  if (act === "seat") {
+    dialog.close();
+    return request("seat", { i: x });
+  }
   if (act === "open") return request("sync", { code: num });
   if (op === "home") {
     prev = "";
