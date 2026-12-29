@@ -127,7 +127,7 @@ export function drawBoard(sites, g, color, i, j, zoom, targets) {
       routes.push(
         `<path data-route="${x}-${y}" d="${path}" fill="none" stroke="#483725" stroke-width="2.4" stroke-dasharray="2 4"/>`,
       );
-      if (neighbor != null)
+      if (neighbor != null && g.phase !== "Fortify")
         focus.push(
           `<path data-focus="${neighbor}" d="${path}" fill="none" stroke="#172a35" stroke-width="3" stroke-dasharray="4 4"/>`,
         );

@@ -1,6 +1,6 @@
 import { tradeValue, tradeOptions } from "./cards.js";
 import { adjust, limits, attackSupport } from "./troops.js?v=hand-1";
-import { drawBoard, cardArt } from "./board.js?v=attack-view-1";
+import { drawBoard, cardArt } from "./board.js?v=fortify-1";
 import { sites, near, zones, bonus } from "./map.js?v=photo-1";
 navigator.serviceWorker?.register("./sw.js");
 const $ = (s) => document.querySelector(s),
@@ -46,8 +46,7 @@ function flash(t) {
   clearTimeout(timer);
   timer = setTimeout(() => (o.hidden = true), 3500);
 }
-let source,
-  edits = [],
+let edits = [],
   saving = null;
 function flush() {
   if (saving) return saving;
@@ -91,6 +90,7 @@ function updateControls() {
   const x = +field.dataset.id,
     partner = field.dataset.partner === "" ? null : +field.dataset.partner;
   const r = limits(g, g.p, x, true, partner, near);
+  if ($("#sourceCount")) $("#sourceCount").textContent = g.a[partner];
   field.value = String(g.a[x]);
   field.min = r.min;
   field.max = r.max;
@@ -278,7 +278,6 @@ async function request(op = "sync", data = {}) {
       old?.round !== g?.round ||
       oldCode !== code
     ) {
-      source = undefined;
       if (!nextBattle) i = j = undefined;
       selected = [];
       dialog.close();
@@ -402,7 +401,7 @@ function board() {
   m.onpointercancel = () => (start = null);
   m.onpointerup = (e) => {
     if (start && Math.hypot(e.clientX - start[0], e.clientY - start[1]) < 7)
-      start[4] ? pick(+start[4].dataset.x) : clearBattle();
+      start[4] ? pick(+start[4].dataset.x) : clearSelection();
     start = null;
   };
 }
@@ -433,8 +432,8 @@ async function fortify() {
   )
     return request("advance");
 }
-function clearBattle() {
-  if (i == null || !["Attack", "Occupy"].includes(g?.phase)) return;
+function clearSelection() {
+  if (i == null || !["Attack", "Occupy", "Fortify"].includes(g?.phase)) return;
   i = j = undefined;
   board();
   panel();
@@ -442,15 +441,22 @@ function clearBattle() {
 }
 function pick(x) {
   let own = g.o[x] === g.p;
-  if (g.phase === "Fortify" && source != null) {
-    try {
-      limits(g, g.p, x, false, source, near);
-    } catch {
-      source = undefined;
-    }
-  }
   const occupying = g.phase === "Occupy" && mine();
-  if (
+  if (g.phase === "Fortify" && mine()) {
+    if (!own) return clearSelection();
+    if (i == null || j != null) {
+      i = x;
+      j = undefined;
+    } else if (x === i) return clearSelection();
+    else {
+      try {
+        limits(g, g.p, x, false, i, near);
+      } catch {
+        return flash("No friendly route");
+      }
+      j = x;
+    }
+  } else if (
     (g.phase === "Attack" || occupying) &&
     !own &&
     i != null &&
@@ -544,24 +550,14 @@ function panel() {
         btn("fortify", "Move to fortification", true);
     if (h === "Fortify")
       t +=
-        (source != null && i == null
-          ? "<p>Source · " +
-            count(source) +
-            ". Select a connected destination.</p>" +
-            btn("clearSource", "Cancel source selection")
-          : "") +
-        "<p>Select a territory to adjust its troops. To transfer from a specific territory, select it as your source first.</p>" +
         (i == null
           ? ""
-          : (source != null ? "<p>Source · " + title(source) + "</p>" : "") +
-            controls(i, source) +
-            (source != null
-              ? btn("clearSource", "Cancel source selection")
-              : btn("setSource", "Use as source"))) +
+          : `<h3>${title(i)} (<span id="sourceCount">${g.a[i]}</span>)</h3>`) +
+        (j == null ? "" : controls(j, i)) +
         "<hr>" +
         btn("end", "End turn", true);
   }
-  if (dice)
+  if (dice && h !== "Fortify")
     t +=
       '<div class="results"><small>Last roll · ' +
       title(dice[2]) +
@@ -755,7 +751,7 @@ document.addEventListener("keydown", (e) => {
   $("output").hidden = true;
   document.activeElement?.blur();
   window.getSelection()?.removeAllRanges();
-  source = i = j = undefined;
+  i = j = undefined;
   selected = [];
   chat = false;
   sidebar();
@@ -779,7 +775,7 @@ document.onclick = (e) => {
         ".map,button,input,textarea,select,label,a,dialog,[contenteditable]",
       )
     )
-      clearBattle();
+      clearSelection();
     return;
   }
   let [act, num] = op.split("-"),
@@ -874,13 +870,6 @@ document.onclick = (e) => {
     return;
   }
   if (op === "fortify") return fortify();
-  if (op === "setSource" || op === "clearSource") {
-    source = op === "setSource" ? i : undefined;
-    if (source != null) i = undefined;
-    panel();
-    board();
-    return;
-  }
   if (op === "plus" || op === "minus" || op === "fit")
     return scale(op === "fit" ? 0 : op === "plus" ? 1.35 : 1 / 1.35);
   if (act === "dice") return request("attack", { i, j, k: x, auto: true });
