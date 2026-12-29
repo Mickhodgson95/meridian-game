@@ -113,11 +113,11 @@ export function drawBoard(sites, g, color, i, j, zoom) {
             ? `M${a} ${b}H0 M${c} ${d}H1280`
             : `M${a} ${b}L${c} ${d}`);
       routes.push(
-        `<path data-route="${x}-${y}" d="${path}" stroke="#483725" stroke-width="2.4" stroke-dasharray="2 4"/>`,
+        `<path data-route="${x}-${y}" d="${path}" fill="none" stroke="#483725" stroke-width="2.4" stroke-dasharray="2 4"/>`,
       );
       if (i === x || i === y)
         focus.push(
-          `<path d="${path}" stroke="#172a35" stroke-width="3" stroke-dasharray="4 4"/>`,
+          `<path d="${path}" fill="none" stroke="#172a35" stroke-width="3" stroke-dasharray="4 4"/>`,
         );
     }
     const words = name.split(" "),

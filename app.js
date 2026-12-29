@@ -1,4 +1,4 @@
-import { drawBoard } from "./board.js?v=photo-1";
+import { drawBoard } from "./board.js?v=photo-2";
 import { sites, near, zones, bonus } from "./map.js?v=photo-1";
 navigator.serviceWorker?.register("./sw.js");
 const $ = (s) => document.querySelector(s),
