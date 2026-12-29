@@ -50,29 +50,32 @@ async function request(op = "sync", data = {}) {
   if (op !== "sync") busy = true;
   let id = ++version;
   try {
+    if (op === "logout") {
+      await signOut(auth);
+      return;
+    }
     const endpoint =
-      location.hostname === "mickhodgson95.github.io"
-        ? "https://kvjmzvhgyiswqvmpynrk.supabase.co/functions/v1/meridian"
-        : "/api";
-    const key = "meridian.session";
+      "https://kvjmzvhgyiswqvmpynrk.supabase.co/functions/v1/meridian";
+    const access = await auth.currentUser.getIdToken();
     const send = async (payload) =>
       (
         await fetch(endpoint, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            "x-meridian": localStorage.getItem(key) || "",
+            "x-meridian": access,
           },
           body: JSON.stringify(payload),
         })
       ).json();
     let v = await send({ op, code, rev: g?.rev, ...data });
-    if (v.session) {
-      localStorage.setItem(key, v.session);
-      v = await send({ op: "sync" });
-    }
-    if (op === "logout") localStorage.removeItem(key);
     if (id !== version) return;
+    if (v.pending) {
+      pending = true;
+      render();
+      return;
+    }
+    if (v.who) pending = false;
     if (v.error) throw Error(v.error);
     if (op === "chat") {
       draft = "";
@@ -105,6 +108,12 @@ async function request(op = "sync", data = {}) {
     if (chat) feed();
     prev = signature;
   } catch (e) {
+    if (id !== version) return;
+    if (!who && !pending) {
+      render();
+      $("#notice").textContent =
+        "Unable to load your account. Reload to retry or request a new link.";
+    }
     flash(e.message);
   } finally {
     if (op !== "sync") busy = false;
@@ -117,7 +126,7 @@ function render() {
   if ($(".map")) scroll = [$(".map").scrollLeft, $(".map").scrollTop];
   main.innerHTML = `<header><img src="./192.png"><strong>RISK</strong><nav>${who ? (g ? btn("home", "My games") + btn("chatOpen", "Group chat") + btn("rules", "Rules") : who + btn("logout", "Sign out")) : ""}</nav></header>`;
   if (!who) {
-    main.innerHTML += `<div class=hero><div class=globe><small>World command &nbsp; / &nbsp; 02–06 players</small><h1>Take the map.<br>Hold the world.</h1></div><section><small>Command access</small><h2>Online multiplayer</h2><form id=auth><label for=user>Username</label><input id=user autocomplete=username placeholder="3–18 letters, digits, _ or -" required><label for=pass>Password</label><input id=pass autocomplete=current-password type=password placeholder="10 or more characters" required><div class=row><button class=hot value=login>Sign in</button><button value=register>Create account</button></div></form><p>Use your Risk account to resume on any device.</p></section></div>`;
+    main.innerHTML += `<div class=hero><div class=globe><small>World command &nbsp; / &nbsp; 02–06 players</small><h1>Take the map.<br>Hold the world.</h1></div><section><small>Command access</small><h2>Online multiplayer</h2><form id=auth>${pending ? '<label for=user>Choose your player name</label><input id=user required maxlength=18 minlength=3 placeholder="3–18 letters, digits, _ or -"><button class=hot>Start playing</button>' : '<label for=email>Email address</label><input id=email type=email autocomplete=email placeholder="you@example.com" required><button class=hot>Email me a sign-in link</button>'}</form>${pending ? btn("logout", "Sign out") : ""}<p id=notice role=status>${pending ? "Other players see this name. Your email stays private." : "New or returning player? Use the same email on any device. No password needed."}</p></section></div>`;
     return;
   }
   if (!g) {
@@ -364,11 +373,7 @@ function cards() {
 dialog.onclose = () => (chat = false);
 document.onsubmit = (e) => {
   e.preventDefault();
-  if (e.target.id === "auth")
-    request(e.submitter.value, {
-      name: $("#user").value,
-      password: $("#pass").value,
-    });
+  if (e.target.id === "auth") emailLogin();
   else request("chat", { message: $("#msg").value });
 };
 document.onclick = (e) => {
@@ -468,4 +473,100 @@ document.onpointerup =
 document.oncontextmenu = (e) => {
   if (e.target.closest(".player")) e.preventDefault();
 };
-request();
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+import {
+  getAuth,
+  setPersistence,
+  browserLocalPersistence,
+  onAuthStateChanged,
+  signOut,
+  isSignInWithEmailLink,
+  sendSignInLinkToEmail,
+  signInWithEmailLink,
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+import { firebaseConfig } from "./firebase-config.js";
+const auth = getAuth(initializeApp(firebaseConfig, "meridian"));
+let pending = false;
+const emailKey = "meridian.email";
+let link = isSignInWithEmailLink(auth, location.href) ? location.href : null;
+if (link) history.replaceState(null, "", location.pathname);
+async function emailLogin() {
+  const button = $("#auth button"),
+    msg = $("#notice");
+  button.disabled = true;
+  try {
+    if (pending) {
+      await request("profile", { name: $("#user").value });
+      return;
+    }
+    const email = $("#email").value.trim();
+    if (link) {
+      const currentLink = link;
+      link = null;
+      try {
+        await signInWithEmailLink(auth, email, currentLink);
+      } catch (error) {
+        link = currentLink;
+        throw error;
+      }
+      localStorage.removeItem(emailKey);
+      return;
+    }
+    await sendSignInLinkToEmail(auth, email, {
+      url: "https://mickhodgson95.github.io/meridian-game/",
+      handleCodeInApp: true,
+    });
+    localStorage.setItem(emailKey, email);
+    msg.textContent =
+      "Check your inbox. Open the link on this device to stay signed in.";
+  } catch (e) {
+    msg.textContent =
+      e.code === "auth/quota-exceeded"
+        ? "Daily email limit reached. Please try tomorrow."
+        : link
+          ? "Check the email address or reload to request a fresh link."
+          : "Could not send the link. Please try again later.";
+  } finally {
+    button.disabled = false;
+  }
+}
+async function start() {
+  await setPersistence(auth, browserLocalPersistence);
+  await auth.authStateReady();
+  if (link) {
+    const email = localStorage.getItem(emailKey);
+    if (email) {
+      try {
+        await signInWithEmailLink(auth, email, link);
+        link = null;
+        localStorage.removeItem(emailKey);
+      } catch {
+        localStorage.removeItem(emailKey);
+      }
+    }
+    if (link) {
+      render();
+      $("#auth button").textContent = "Finish sign-in";
+      $("#notice").textContent =
+        "Enter the email address that received this link. Reload to request a new link.";
+    }
+  }
+  onAuthStateChanged(auth, (user) => {
+    if (link) return;
+    link = null;
+    chat = false;
+    busy = false;
+    version++;
+    prev = "";
+    pending = false;
+    who = g = code = undefined;
+    dialog.close();
+    tip.hidden = true;
+    if (user) request();
+    else render();
+  });
+}
+start().catch(() => {
+  render();
+  $("#notice").textContent = "Enable browser storage and reload to sign in.";
+});
