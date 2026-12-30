@@ -684,3 +684,51 @@ dialog:has(.victory) {
   box-shadow: 0 0 8px currentColor;
   opacity: 0;
 }
+.identity {
+  display: contents;
+}
+.casualties,
+.casualties div {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.casualties {
+  flex: 1 1 165px;
+  gap: 10px;
+}
+.casualties strong {
+  letter-spacing: normal;
+  font-size: 15px;
+  white-space: nowrap;
+}
+.casualties div {
+  flex-wrap: wrap;
+  max-height: 90px;
+  overflow-y: auto;
+}
+.casualties .soldier {
+  width: 18px;
+  height: 38px;
+}
+@media (min-width: 1101px) {
+  header:has(.casualties) .identity {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    flex-basis: calc(
+      var(--controls) + var(--spacing) - 10px + (var(--chat) + var(--spacing)) /
+        2
+    );
+  }
+  main:has(.withChat) header .identity {
+    flex-basis: calc(var(--controls) + var(--spacing) - 10px);
+  }
+}
+@media (max-width: 900px) {
+  .casualties {
+    order: 2;
+    flex-basis: 100%;
+  }
+}

@@ -55,14 +55,25 @@ function flush() {
   })().finally(() => (saving = null));
   return saving;
 }
-function reserve() {
-  return `<div class="reserves" style="color:${color(g.p)}">
- <svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>
+const soldierSymbol = ` <svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>
  <g id="reserve-piece" fill="currentColor">
  <path d="M2 53v-3l2-1h16l2 1v3zM6 48l2-3 1-13-3-1 2-10-2-2-1-4 2-1 2 3 1-4 2-1v-1l-2-2-1-5 7-1 1 5-1 1-1 3 3 3 1 9-2 1 2 7-3 1 1 12 3 2v1h-6l-2-14-1 14z"/>
  <path d="M8 5Q3 -1 8 0l3 5zM7 9h10v1H7zM18 13h3l1 2v9h-3zM2 0l2 8 4 26-2 1L2 9z"/>
  <path d="M9 15l7 12M9 26h8" fill="none" stroke="#10212b" stroke-width="1.1"/></g>
  </defs></svg>
+`;
+function soldiers(count) {
+  return '<svg class="soldier" aria-hidden="true" viewBox="0 0 24 54"><use href="#reserve-piece"/></svg>'.repeat(
+    count,
+  );
+}
+function casualties() {
+  if (!g || ["Setup", "Roll", "Lobby"].includes(g.phase)) return "";
+  const count = mine() ? (g.casualties ?? 0) : 0;
+  return `<div class="casualties"><strong aria-live="polite">Casualties: ${count}</strong><div style="color:${color(g.p)}">${soldiers(count)}</div></div>`;
+}
+function reserve() {
+  return `<div class="reserves" style="color:${color(g.p)}">
  <div id="remaining" role="img"></div></div>`;
 }
 function controls(x, partner) {
@@ -80,10 +91,7 @@ function updateControls() {
         190,
         Math.max(remaining.clientHeight, 46 * Math.ceil(g.pool / 10) - 5, 0),
       ) + "px";
-    remaining.innerHTML =
-      '<svg class="soldier" aria-hidden="true" viewBox="0 0 24 54"><use href="#reserve-piece"/></svg>'.repeat(
-        g.pool,
-      );
+    remaining.innerHTML = soldiers(g.pool);
   }
   const field = $("#total");
   if (!field) return;
@@ -337,7 +345,7 @@ function render() {
     g && g.phase !== "Lobby"
       ? btn("new", "New game" + (g.votes.length ? " · " + g.votes.length : ""))
       : "";
-  main.innerHTML = `<header><img src="./192.png"><strong>RISK</strong>${roomInfo}<nav>${who ? (g ? btn("home", "My games") + newGame + btn("chatOpen", "Chat") + btn("rules", "Rules") : who + btn("logout", "Sign out")) : ""}</nav></header>`;
+  main.innerHTML = `${soldierSymbol}<header><div class="identity"><img src="./192.png"><strong>RISK</strong>${roomInfo}</div>${casualties()}<nav>${who ? (g ? btn("home", "My games") + newGame + btn("chatOpen", "Chat") + btn("rules", "Rules") : who + btn("logout", "Sign out")) : ""}</nav></header>`;
   if (!who) {
     main.innerHTML += `<div class=hero><div class=globe><small>World command &nbsp; / &nbsp; 02–06 players</small><h1>Take the map.<br>Hold the world.</h1></div><section><small>Command access</small><h2>Online multiplayer</h2><form id=auth>${pending ? '<label for=user>Choose your player name</label><input id=user required maxlength=18 minlength=3 placeholder="3–18 letters, digits, _ or -"><button class=hot>Start playing</button>' : '<label for=email>Email address</label><input id=email type=email autocomplete=email placeholder="you@example.com" required><button class=hot>Email me a sign-in link</button>'}</form>${pending ? btn("logout", "Sign out") : ""}<p id=notice role=status>${pending ? "Other players see this name. Your email stays private." : "New or returning player? Use the same email on any device. No password needed."}</p></section></div>`;
     return;
@@ -835,9 +843,7 @@ document.onclick = (e) => {
   }
   if (op === "new")
     return popup(
-      "<h2>Start another game?</h2><p>Everyone still playing must agree. After victory all players vote. A new game replaces this board.</p><p>Approved by " +
-        (g.votes.map((x) => g.names[x]).join(", ") || "nobody yet") +
-        "</p>" +
+      "<h2>Start another game?</h2>" +
         (g.phase === "Victory" || g.o.includes(g.p)
           ? btn("vote", "Approve", true) + btn("cancel", "Decline")
           : "Spectating"),
