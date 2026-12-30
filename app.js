@@ -855,6 +855,29 @@ document.onclick = (e) => {
   if (op === "copy")
     return navigator.clipboard.writeText(code).then(() => flash("Code copied"));
   if (op === "close") return dialog.close();
+  if (
+    op === "advance" &&
+    g.phase === "Deploy" &&
+    tradeOptions(g.cards[g.p], []).size
+  ) {
+    return popup(
+      "<h2>Begin attacks without redeeming cards?</h2><p>You have a valid set. If you begin attacks now, you’ll have to wait until your next turn to redeem it.</p>" +
+        '<div class="row">' +
+        btn("reviewCards", "Back to cards", true) +
+        btn("skipCards", "Begin attacks anyway") +
+        "</div>",
+    );
+  }
+  if (op === "reviewCards") {
+    dialog.close();
+    $(".hand").scrollIntoView({ block: "nearest" });
+    return;
+  }
+  if (op === "skipCards") {
+    dialog.close();
+    if (g.phase === "Deploy" && mine() && !g.pool) return request("advance");
+    return;
+  }
   if (op === "rules")
     return popup(
       "<h2>World command</h2><p>Control all 42 sites. Shared borders and dotted sea routes allow attacks. Select a territory to see its links, including Alaska to Kamchatka across the map edge. Higher rolls win pairwise, defender wins ties. Leave one troop behind. Capture at least once to draw one card at turn end if available.</p><p>Deploy at least 3 or one per 3 sites rounded down. Whole regions add troops.</p>" +
