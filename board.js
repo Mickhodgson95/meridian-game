@@ -138,7 +138,7 @@ export function drawBoard(sites, g, color, i, j, zoom, targets) {
           ? [words[0], words.slice(1).join(" ")]
           : [name];
     markers.push(
-      `<g class="node" data-x="${x}" transform="translate(${a} ${b})"><title>${name}</title>${active ? '<circle r="20" fill="#ffee6c" stroke="#282016" stroke-width="2"/>' : ""}<circle r="14" fill="${owner}" stroke="#22201d" stroke-width="2"/><text y="5" fill="${numberInk(owner)}" font-size="14" font-weight="800">${g.a[x] ?? "?"}</text>${lines.map((line, k) => `<text y="${27 + k * 13}" font-family="Georgia,serif" font-weight="bold" font-size="13" fill="#241e17" stroke="#fff2ce" stroke-width="2.7" paint-order="stroke">${line}</text>`).join("")}</g>`,
+      `<g class="node" data-x="${x}" transform="translate(${a} ${b})"><title>${name}</title>${active ? '<circle r="20" fill="#ffee6c" stroke="#282016" stroke-width="2"/>' : ""}${g.o[x] >= 0 ? `<use href="#reserve-piece" x="-25" y="-22" width="13" height="37" color="${owner}" style="filter:drop-shadow(0 0 1px #fff7da) drop-shadow(0 1px 1px #251506)"/>` : ""}<circle r="14" fill="${owner}" stroke="#22201d" stroke-width="2"/><text y="5" fill="${numberInk(owner)}" font-size="14" font-weight="800">${g.a[x] ?? "?"}</text>${lines.map((line, k) => `<text y="${27 + k * 13}" font-family="Georgia,serif" font-weight="bold" font-size="13" fill="#241e17" stroke="#fff2ce" stroke-width="2.7" paint-order="stroke">${line}</text>`).join("")}</g>`,
     );
   });
   return `<svg width="${zoom * 100}%" viewBox="0 80 1280 780" text-anchor="middle" stroke-linejoin="round"><defs>
@@ -158,7 +158,7 @@ export function drawBoard(sites, g, color, i, j, zoom, targets) {
 
 // Miniatures use the same contours and continent colours as the board.
 const units = [
-  '<path d="M11 5h8l-1 5h-6zm2 6h5l5 6-2 2-5-4 1 6 5 8h-5l-3-6-4 6H5l6-10 1-5-5 3-1-3z"/><path d="M0 12h24v2H0z"/>',
+  '<use href="#reserve-piece" x="9" width="12" height="32"/>',
   '<path d="M4 28h24v3H4zm3-2c1-8 10-9 9-16L8 17l-5-3 7-9 1-5 4 3C27 4 27 19 25 26z"/><circle fill="#edd6a8" cx="12" cy="8" r="1.3"/>',
   '<path d="M2 4l23 8-2 7L0 11zm18 14 12 8v3L16 22z"/><circle cx="11" cy="22" r="8" fill="none" stroke="currentColor" stroke-width="3"/><path d="M10 14h2v16h-2zM3 21h16v2H3z"/>',
 ];

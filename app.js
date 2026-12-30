@@ -1,6 +1,6 @@
 import { tradeValue, tradeOptions } from "./cards.js";
 import { adjust, limits, attackSupport } from "./troops.js?v=hand-1";
-import { drawBoard, cardArt } from "./board.js?v=fortify-1";
+import { drawBoard, cardArt } from "./board.js?v=piece-1";
 import { sites, near, zones, bonus } from "./map.js?v=photo-1";
 navigator.serviceWorker?.register("./sw.js");
 const $ = (s) => document.querySelector(s),
@@ -55,15 +55,52 @@ function flush() {
   })().finally(() => (saving = null));
   return saving;
 }
-const soldierSymbol = ` <svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>
- <g id="reserve-piece" fill="currentColor">
- <path d="M2 53v-3l2-1h16l2 1v3zM6 48l2-3 1-13-3-1 2-10-2-2-1-4 2-1 2 3 1-4 2-1v-1l-2-2-1-5 7-1 1 5-1 1-1 3 3 3 1 9-2 1 2 7-3 1 1 12 3 2v1h-6l-2-14-1 14z"/>
- <path d="M8 5Q3 -1 8 0l3 5zM7 9h10v1H7zM18 13h3l1 2v9h-3zM2 0l2 8 4 26-2 1L2 9z"/>
- <path d="M9 15l7 12M9 26h8" fill="none" stroke="#10212b" stroke-width="1.1"/></g>
- </defs></svg>
-`;
+// A single mould for all player colours. Transparent shading follows currentColor.
+const soldierSymbol = `<svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>
+<linearGradient id="mould">
+ <stop stop-opacity=".48"/><stop offset=".22" stop-opacity=".05"/>
+ <stop offset=".38" stop-color="white" stop-opacity=".24"/>
+ <stop offset=".63" stop-color="white" stop-opacity="0"/>
+ <stop offset="1" stop-opacity=".44"/>
+</linearGradient>
+<radialGradient id="helmet" cx=".52" cy=".24" r=".76">
+ <stop stop-color="white" stop-opacity=".6"/><stop offset=".38" stop-color="white" stop-opacity=".08"/>
+ <stop offset=".78" stop-opacity=".07"/><stop offset="1" stop-opacity=".48"/>
+</radialGradient>
+<symbol id="reserve-piece" viewBox="0 0 44 128">
+<g fill="currentColor" stroke="#140800" stroke-opacity=".32" stroke-width=".65" stroke-linejoin="round">
+${[
+  "M30 36Q42 34 43 40V51Q43 57 35 56Z",
+  "M12 70L24 72 19 112H12L13 90Z",
+  "M22 72L34 70 33 91 34 112H27Z",
+  "M12 111H19V125Q16 128 5 127Q4 124 7 122L11 119Z",
+  "M27 111H34L35 119 40 122Q42 123 42 127L28 126Z",
+  "M11 111H20V113H11ZM27 111H35V113H27Z",
+  "M19 20L18 23 16 25 17.5 26Q16 31 21 30V36H29V28L32 21Z",
+  "M13 36L21 32H29L36 37 32 59 36 74Q24 77 10 74L14 58Z",
+  "M14 36Q10 36 10 46L9 49 5 45 3 50Q11 63 15 53Z",
+  "M33 36Q38 36 38 44L40 57 39 69 34 68 33 57Q29 40 33 36Z",
+  "M34 68L32 74Q32 76 34 74L33 78Q38 79 39 69Z",
+  "M34 66L40 67 39 71 34 70Z",
+  "M29 35L32 36 28 59 25 59Z",
+  "M15 36L18 35 31 57 28 59Z",
+  "M19 31L23 34 22 37 18 34ZM24 34L29 31 31 34 25 37Z",
+  "M12 57H34V63H12Z",
+  "M11 56H19L18 64H10ZM27 56H34L35 64H27Z",
+  "M1 2Q2 -1 4 2L9 59 10 65 15 85Q13 87 7 87L6 66Z",
+  "M1 10L5 9 5 12 1 13ZM2 24L7 23 7 25 2 26Z",
+  "M2 45Q2 40 7 41Q11 42 9 47L5 48 5 51Q1 50 2 45Z",
+]
+  .map(
+    (d) => `<path d="${d}"/><path d="${d}" fill="url(#mould)" stroke="none"/>`,
+  )
+  .join("")}
+<path d="M13 20Q12 19 16 17Q24 5 32 15L35 22Q40 27 28 24L17 22Z"/>
+<path d="M13 20Q12 19 16 17Q24 5 32 15L35 22Q40 27 28 24L17 22Z" fill="url(#helmet)"/>
+<path d="M14 20Q23 18 36 24M4 44L8 43M4 46L8 45M21 58H25V62H21ZM8 84L14 83M6 125H18M29 124L40 125" stroke="white" stroke-opacity=".36" fill="none"/>
+</g></symbol></defs></svg>`;
 function soldiers(count) {
-  return '<svg class="soldier" aria-hidden="true" viewBox="0 0 24 54"><use href="#reserve-piece"/></svg>'.repeat(
+  return '<svg class="soldier" aria-hidden="true" viewBox="0 0 44 128"><use href="#reserve-piece"/></svg>'.repeat(
     count,
   );
 }
