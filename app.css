@@ -189,6 +189,10 @@ form input {
   user-select: none;
   -webkit-touch-callout: none;
 }
+.player[aria-current="true"] {
+  outline: 3px solid var(--c);
+  outline-offset: -3px;
+}
 .dot {
   display: inline-block;
   border-radius: 50%;
