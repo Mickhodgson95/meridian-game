@@ -165,6 +165,10 @@ function changeTotal(total) {
     partner: f.dataset.partner === "" ? null : +f.dataset.partner,
   };
   adjust(g, g.p, edit, near);
+  if (g.phase === "Fortify") {
+    g.canResumeAttack = false;
+    $('[data-op="resumeAttack"]')?.remove();
+  }
   for (const node of document.querySelectorAll(".node[data-x]"))
     node.querySelector("text").textContent = g.a[node.dataset.x] ?? "?";
   updateControls();
@@ -599,6 +603,7 @@ function panel() {
           : `<h3>${title(i)} (<span id="sourceCount">${g.a[i]}</span>)</h3>`) +
         (j == null ? "" : controls(j, i)) +
         "<hr>" +
+        (g.canResumeAttack ? btn("resumeAttack", "Back to attacks") : "") +
         btn("end", "End turn", true);
   }
   if (dice && h !== "Fortify")
