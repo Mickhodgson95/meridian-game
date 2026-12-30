@@ -925,7 +925,7 @@ document.onpointerdown = (e) => {
     "</h2>" +
     g.o.filter((x) => x === p).length +
     " territories · " +
-    g.a.reduce((a, v, i) => a + (g.o[i] === p ? v : 0), 0) +
+    g.a.reduce((a, v, i) => a + (g.o[i] === p ? Math.max(0, v - 1) : 0), 0) +
     " armies<small>" +
     g.cards[p].length +
     " cards</small>" +
