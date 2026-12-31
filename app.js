@@ -274,6 +274,26 @@ async function request(op = "sync", data = {}) {
       return;
     }
     if (v.who) pending = false;
+    if (invite && v.rooms && v.who) {
+      const room = invite;
+      const existing = v.rooms.some((r) => r.code === room);
+      busy = true;
+      try {
+        const joined = await send({
+          op: existing ? "sync" : "join",
+          code: room,
+        });
+        if (id !== version) return;
+        if (joined.g) v = { ...joined, canTest: v.canTest, testRev: v.testRev };
+        else flash(joined.error || "Could not join room " + room);
+      } catch {
+        flash("Could not join. Try room code " + room);
+      } finally {
+        busy = false;
+      }
+      invite = null;
+      history.replaceState(null, "", location.pathname);
+    }
     if (v.error) throw Error(v.error);
     if (op === "chat") {
       if (draft === data.message) {
@@ -386,7 +406,7 @@ function render() {
     g && g.phase !== "Lobby"
       ? btn("new", "New game" + (g.votes.length ? " · " + g.votes.length : ""))
       : "";
-  main.innerHTML = `${soldierSymbol}<header><div class="identity"><img src="./192.png"><strong>RISK</strong>${roomInfo}</div>${casualties()}<nav>${who ? (g ? btn("home", "My games") + newGame + btn("chatOpen", "Chat") + btn("rules", "Rules") : who + btn("logout", "Sign out")) : ""}</nav></header>`;
+  main.innerHTML = `${soldierSymbol}<header><div class="identity"><img src="./192.png"><strong>RISK</strong>${roomInfo}</div>${casualties()}<nav>${who ? (g ? btn("home", "My games") + newGame + btn("chatOpen", "Chat") + btn("rules", "Rules") : who + btn("share", "Share") + btn("logout", "Sign out")) : ""}</nav></header>`;
   if (!who) {
     main.innerHTML += `<div class=hero><div class=globe><small>World command &nbsp; / &nbsp; 02–06 players</small><h1>Take the map.<br>Hold the world.</h1></div><section><small>Command access</small><h2>Online multiplayer</h2><form id=auth>${pending ? '<label for=user>Choose your player name</label><input id=user required maxlength=18 minlength=3 placeholder="3–18 letters, digits, _ or -"><button class=hot>Start playing</button>' : '<label for=email>Email address</label><input id=email type=email autocomplete=email placeholder="you@example.com" required><button class=hot>Email me a sign-in link</button>'}</form>${pending ? btn("logout", "Sign out") : ""}<p id=notice role=status>${pending ? "Other players see this name. Your email stays private." : "New or returning player? Use the same email on any device. No password needed."}</p></section></div>`;
     return;
@@ -397,7 +417,7 @@ function render() {
   }
   let { names, phase: h, p, turn, ready, rev } = g;
   if (h === "Lobby") {
-    main.innerHTML += `<div class=hero><div class=globe><small>Invite with code</small><h1>${code}</h1></div><div class="sidebar"><section class="gameTools"><h2>Lobby · ${names.length}/6</h2>${names.map((n, x) => "<p>" + n + (x ? "" : " · Host") + "</p>").join("")}${p ? "Waiting for the host" : names.length > 1 ? btn("start", "Assign territories", true) : "Waiting for another player"}</section></div></div>`;
+    main.innerHTML += `<div class=hero><div class=globe><small>Invite with code</small><h1>${code}</h1>${btn("invite", "Invite", true)}</div><div class="sidebar"><section class="gameTools"><h2>Lobby · ${names.length}/6</h2>${names.map((n, x) => "<p>" + n + (x ? "" : " · Host") + "</p>").join("")}${p ? "Waiting for the host" : names.length > 1 ? btn("start", "Assign territories", true) : "Waiting for another player"}</section></div></div>`;
     sidebar(focusChat, cursor);
     return;
   }
@@ -859,6 +879,8 @@ document.onclick = (e) => {
     return request(op, { code: $("#code").value.trim().toUpperCase() });
   if (op === "copy")
     return navigator.clipboard.writeText(code).then(() => flash("Code copied"));
+  if (op === "share" || op === "invite")
+    return shareMenu(op === "invite" ? code : null);
   if (op === "close") return dialog.close();
   if (
     op === "advance" &&
@@ -981,6 +1003,57 @@ import {
 import { firebaseConfig } from "./firebase-config.js";
 const auth = getAuth(initializeApp(firebaseConfig, "meridian"));
 let pending = false;
+const appUrl = "https://mickhodgson95.github.io/meridian-game/";
+const roomUrl = (room) => (room ? appUrl + "?invite=" + room : appUrl);
+const inviteParam = new URLSearchParams(location.search)
+  .get("invite")
+  ?.toUpperCase();
+let invite = /^[A-F0-9]{10}$/.test(inviteParam || "") ? inviteParam : null;
+async function shareMenu(room) {
+  const url = roomUrl(room),
+    title = room ? "Join my Risk game" : "Play Risk";
+  popup(`<h2>${room ? "Invite players" : "Share Risk"}</h2>
+ ${room ? `<p>Room <b>${room}</b> · Anyone with this link can join while the lobby is open.</p>` : ""}
+ <div id="qr" style="text-align:center"></div>
+ <input id="shareUrl" aria-label="Share link" readonly style="width:100%;margin:12px 0" value="${url}">
+ <div class="row"><button id="copyLink">Copy link</button>
+ ${navigator.share ? '<button id="nativeShare" class="hot">Share…</button>' : ""}
+ <a style="color:var(--lime)" href="mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(url)}">Email</a>
+ <a style="color:var(--lime)" href="sms:?body=${encodeURIComponent(url)}">Text</a></div>
+ <div id="shareStatus" role="status"></div>`);
+  const field = $("#shareUrl"),
+    status = $("#shareStatus"),
+    qr = $("#qr");
+  field.onclick = () => field.select();
+  $("#copyLink").onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      status.textContent = "Link copied.";
+    } catch {
+      field.select();
+      status.textContent = "Copy the selected link.";
+    }
+  };
+  if ($("#nativeShare"))
+    $("#nativeShare").onclick = async () => {
+      try {
+        await navigator.share({ title, text: title, url });
+      } catch (err) {
+        if (err.name !== "AbortError")
+          status.textContent = "Use Copy link to share.";
+      }
+    };
+  try {
+    const { default: makeQR } = await import("./qr.js");
+    const matrix = makeQR(0, "M");
+    matrix.addData(url);
+    matrix.make();
+    qr.innerHTML = matrix.createSvgTag(5, 20);
+    qr.firstChild.style = "max-width:100%;height:auto";
+  } catch {
+    qr.textContent = "QR code unavailable. Use the link below.";
+  }
+}
 const emailKey = "meridian.email";
 let link = isSignInWithEmailLink(auth, location.href) ? location.href : null;
 if (link) history.replaceState(null, "", location.pathname);
@@ -1007,7 +1080,7 @@ async function emailLogin() {
       return;
     }
     await sendSignInLinkToEmail(auth, email, {
-      url: "https://mickhodgson95.github.io/meridian-game/",
+      url: roomUrl(invite),
       handleCodeInApp: true,
     });
     localStorage.setItem(emailKey, email);
