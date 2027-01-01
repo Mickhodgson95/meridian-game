@@ -756,3 +756,8 @@ dialog:has(.victory) {
     flex-basis: 100%;
   }
 }
+/* A territory label may extend beyond its coastline. */
+.map .node text:not(:first-of-type) {
+  pointer-events: all;
+  pointer-events: bounding-box;
+}

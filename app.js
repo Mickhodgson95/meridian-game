@@ -880,7 +880,37 @@ document.addEventListener("keydown", (e) => {
     cards();
   }
 });
-let chatQueue = Promise.resolve();
+let chatQueue = Promise.resolve(),
+  sendingChat,
+  rolling = false;
+async function rollAttack(k) {
+  if (rolling || i == null || j == null) return;
+  const from = i,
+    to = j,
+    room = code,
+    player = g.p,
+    round = g.round;
+  rolling = true;
+  try {
+    if (sendingChat) await sendingChat;
+    if (
+      room !== code ||
+      !g ||
+      player !== g.p ||
+      round !== g.round ||
+      !mine() ||
+      from !== i ||
+      to !== j ||
+      !["Attack", "Occupy"].includes(g.phase)
+    )
+      return;
+    if (busy && !saving)
+      return flash("Please wait for the current action to finish.");
+    await request("attack", { i: from, j: to, k });
+  } finally {
+    rolling = false;
+  }
+}
 function submitChat(field) {
   const message = field.value;
   if (!message.trim()) return;
@@ -895,7 +925,9 @@ function submitChat(field) {
     while (sameRoom() && (busy || saving))
       await new Promise((resolve) => setTimeout(resolve, 50));
     if (!sameRoom()) return;
-    const sent = await request("chat", { message });
+    sendingChat = request("chat", { message });
+    const sent = await sendingChat;
+    sendingChat = null;
     if (!sent && sameRoom() && !draft) {
       draft = message;
       if ($("#msg")) $("#msg").value = draft;
@@ -1035,7 +1067,7 @@ document.onclick = (e) => {
   if (op === "fortify") return fortify();
   if (op === "plus" || op === "minus" || op === "fit")
     return scale(op === "fit" ? 0 : op === "plus" ? 1.35 : 1 / 1.35);
-  if (act === "dice") return request("attack", { i, j, k: x });
+  if (act === "dice") return rollAttack(x);
 
   request(op, { i, j, k });
 };
