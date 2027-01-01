@@ -9,19 +9,8 @@ function connected(g, i, near, own) {
       (a, b) => distance.get(a) - distance.get(b) || g.a[b] - g.a[a] || a - b,
     );
 }
-export function attackSupport(g, i, auto, near) {
-  const donors =
-    auto === true
-      ? connected(g, i, near, (x) => g.o[x] === g.o[i]).filter(
-          (x) => g.a[x] > 1,
-        )
-      : [];
-  const sources = [i, ...donors];
-  return {
-    donors,
-    sources,
-    available: sources.reduce((n, x) => n + g.a[x] - 1, 0),
-  };
+export function availableAttackers(g, i) {
+  return g.a[i] - 1;
 }
 
 // Shared by the optimistic board and the authoritative game engine.
@@ -51,12 +40,20 @@ export function limits(g, p, i, auto, partner, near) {
     )
       throw Error("No friendly route");
     sources = [partner];
-  } else if (auto === true) {
+    if (g.fort && (g.fort.from !== partner || g.fort.to !== i))
+      throw Error("Only one fortification per turn");
+  } else if (h === "Fortify") throw Error("Choose a source");
+  else if (setup && auto === true) {
     sources = connected(g, i, near, own);
   }
   const pool = setup || deploy ? g.pool : 0;
   const refund = setup ? g.a[i] - 1 : deploy ? (g.placed?.[i] ?? 0) : 0;
-  const min = setup || sources.length ? 1 : g.a[i] - refund;
+  const min =
+    h === "Fortify"
+      ? (g.fort?.base ?? g.a[i])
+      : setup || sources.length
+        ? 1
+        : g.a[i] - refund;
   const max = g.a[i] + pool + sources.reduce((n, x) => n + g.a[x] - 1, 0);
   return { min, max, pool, sources, refund };
 }
@@ -72,6 +69,10 @@ export function adjust(g, p, { i, total, auto, partner }, near) {
   if (!Number.isSafeInteger(total) || total < min || total > max)
     throw Error("Troop total outside available range");
   let delta = total - g.a[i];
+  if (g.phase === "Fortify" && delta) {
+    g.fort ??= { from: partner, to: i, base: g.a[i] };
+    g.canResumeAttack = false;
+  }
   if (g.phase === "Setup" || g.phase === "Deploy") {
     const placed = Math.max(-refund, Math.min(pool, delta));
     g.pool -= placed;
@@ -86,8 +87,6 @@ export function adjust(g, p, { i, total, auto, partner }, near) {
     const moved = Math.min(delta, g.a[x] - 1);
     g.a[x] -= moved;
     delta -= moved;
-    if (g.phase === "Deploy" && g.placed[x])
-      g.placed[x] = Math.max(0, g.placed[x] - moved);
   }
   g.a[i] = total;
 }

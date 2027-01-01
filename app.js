@@ -1,5 +1,5 @@
 import { tradeValue, tradeOptions } from "./cards.js";
-import { adjust, limits, attackSupport } from "./troops.js?v=hand-1";
+import { adjust, limits, availableAttackers } from "./troops.js?v=rules-2";
 import { drawBoard, cardArt } from "./board.js?v=defense-1";
 import { sites, near, zones, bonus } from "./map.js?v=photo-1";
 navigator.serviceWorker?.register("./sw.js");
@@ -461,7 +461,7 @@ function board() {
   const attacking = i != null && (g.phase === "Attack" || g.phase === "Occupy");
   const targets = attacking
     ? new Set(
-        mine() && attackSupport(g, i, true, near).available > 0
+        mine() && availableAttackers(g, i) > 0
           ? near[i].filter((x) => g.o[x] !== g.p && (j == null || x === j))
           : [],
       )
@@ -545,7 +545,12 @@ function pick(x) {
   const occupying = g.phase === "Occupy" && mine();
   if (g.phase === "Fortify" && mine()) {
     if (!own) return clearSelection();
-    if (i == null || j != null) {
+    if (g.fort) {
+      if (x !== g.fort.from && x !== g.fort.to)
+        return flash("Only one fortification per turn");
+      i = g.fort.from;
+      j = g.fort.to;
+    } else if (i == null || j != null) {
       i = x;
       j = undefined;
     } else if (x === i) return clearSelection();
@@ -632,12 +637,12 @@ function panel() {
         btn("advance", "Begin attacks", true) +
         "</div>";
     if (h === "Attack") {
-      const support = i == null ? null : attackSupport(g, i, true, near);
+      const support = i == null ? null : availableAttackers(g, i);
       t +=
         btn("fortify", "Move to fortification", true) +
         a +
         (j != null
-          ? Array.from({ length: Math.min(3, support.available) }, (_, x) =>
+          ? Array.from({ length: Math.min(3, support) }, (_, x) =>
               btn("dice-" + (x + 1), "Roll " + (x + 1), true),
             ).join("") ||
             "<p>Choose another source with at least two troops.</p>"
@@ -971,7 +976,7 @@ document.onclick = (e) => {
   }
   if (op === "rules")
     return popup(
-      "<h2>World command</h2><p>Control all 42 sites. Shared borders and dotted sea routes allow attacks. Select a territory to see its links, including Alaska to Kamchatka across the map edge. Higher rolls win pairwise, defender wins ties. Leave one troop behind. Capture at least once to draw one card at turn end if available.</p><p>Deploy at least 3 or one per 3 sites rounded down. Whole regions add troops.</p>" +
+      "<h2>World command</h2><p>Control all 42 sites. Shared borders and dotted sea routes allow attacks. Deploy only new reinforcements. Attack using only armies in the attacking territory. Roll up to three dice, one per available attacker. Higher rolls win pairwise, defender wins ties. Leave one troop behind. After conquest, move one or more surviving troops into the new territory, regardless of the dice rolled. Fortify once per turn from one territory to another along a friendly route. Adjust the amount with + and − until you end your turn. Capture at least once to draw one card at turn end if available.</p><p>Deploy at least 3 or one per 3 sites rounded down. Whole regions add troops.</p>" +
         zones
           .map(
             (z, i) =>
@@ -1024,7 +1029,7 @@ document.onclick = (e) => {
   if (op === "fortify") return fortify();
   if (op === "plus" || op === "minus" || op === "fit")
     return scale(op === "fit" ? 0 : op === "plus" ? 1.35 : 1 / 1.35);
-  if (act === "dice") return request("attack", { i, j, k: x, auto: true });
+  if (act === "dice") return request("attack", { i, j, k: x });
 
   request(op, { i, j, k });
 };
