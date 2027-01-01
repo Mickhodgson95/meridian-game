@@ -295,12 +295,6 @@ async function request(op = "sync", data = {}) {
       history.replaceState(null, "", location.pathname);
     }
     if (v.error) throw Error(v.error);
-    if (op === "chat") {
-      if (draft === data.message) {
-        draft = "";
-        if ($("#msg")) $("#msg").value = "";
-      }
-    }
     let signature = JSON.stringify(v);
     if (op === "sync" && signature === prev) return;
     if (op === "adjust") {
@@ -360,6 +354,7 @@ async function request(op = "sync", data = {}) {
       celebrate();
     if (chat) feed();
     prev = signature;
+    return true;
   } catch (e) {
     if (id !== version) return;
     if (op === "adjust") {
@@ -874,10 +869,32 @@ document.addEventListener("keydown", (e) => {
     cards();
   }
 });
+let chatQueue = Promise.resolve();
+function submitChat(field) {
+  const message = field.value;
+  if (!message.trim()) return;
+  const room = code,
+    player = g.names[g.p],
+    account = who;
+  const sameRoom = () =>
+    code === room && account === who && g?.names[g.p] === player;
+  // Clear synchronously. A response must never clear a newer draft.
+  draft = field.value = "";
+  chatQueue = chatQueue.then(async () => {
+    while (sameRoom() && (busy || saving))
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    if (!sameRoom()) return;
+    const sent = await request("chat", { message });
+    if (!sent && sameRoom() && !draft) {
+      draft = message;
+      if ($("#msg")) $("#msg").value = draft;
+    }
+  });
+}
 document.onsubmit = (e) => {
   e.preventDefault();
   if (e.target.id === "auth") emailLogin();
-  else request("chat", { message: $("#msg").value });
+  else if (e.target.id === "chatForm") submitChat($("#msg"));
 };
 document.onclick = (e) => {
   let op = e.target.closest("[data-op]")?.dataset.op;
