@@ -542,11 +542,10 @@ button.gameCard[aria-pressed="true"] {
 .chat-message span {
   white-space: pre-wrap;
 }
-.battlePath span:first-child {
-  color: #ffbf39;
-}
-.battlePath span:last-child {
-  color: #56e6ff;
+.battlePath span {
+  color: color-mix(in srgb, var(--owner) 46%, white);
+  text-decoration: underline 3px var(--owner);
+  text-underline-offset: 4px;
 }
 #chatForm {
   display: flex;

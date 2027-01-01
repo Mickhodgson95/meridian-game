@@ -1,6 +1,6 @@
 import { tradeValue, tradeOptions } from "./cards.js";
 import { adjust, limits, attackSupport } from "./troops.js?v=hand-1";
-import { drawBoard, cardArt } from "./board.js?v=watch-1";
+import { drawBoard, cardArt } from "./board.js?v=defense-1";
 import { sites, near, zones, bonus } from "./map.js?v=photo-1";
 navigator.serviceWorker?.register("./sw.js");
 const $ = (s) => document.querySelector(s),
@@ -106,7 +106,7 @@ function soldiers(count) {
 }
 function casualties() {
   if (!g || ["Setup", "Roll", "Lobby"].includes(g.phase)) return "";
-  const count = mine() ? (g.casualties ?? 0) : 0;
+  const count = (mine() ? g.casualties : g.defenseLosses?.[g.p]) ?? 0;
   return `<div class="casualties"><strong aria-live="polite">Casualties: ${count}</strong><div style="color:${color(g.p)}">${soldiers(count)}</div></div>`;
 }
 function reserve() {
@@ -665,7 +665,7 @@ function panel() {
   }
   const watching = watchedAttack();
   if (watching)
-    t += `<h3 class="battlePath"><span>${title(watching[0])}</span> → <span>${title(watching[1])}</span></h3>`;
+    t += `<h3 class="battlePath"><span style="--owner:${color(g.o[watching[0]])}">${title(watching[0])}</span> → <span style="--owner:${color(g.o[watching[1]])}">${title(watching[1])}</span></h3>`;
   if (dice && h !== "Fortify")
     t +=
       '<div class="results">' +
