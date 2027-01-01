@@ -35,7 +35,7 @@ const color = (p) =>
     p < 0
       ? "#748892"
       : ["#0047E1", "#D50000", "#252525", "#008A32", "#6500B5", "#FFEA00"][
-          g.colors[p]
+          g.names.length === 2 ? (p === g.p ? 1 : 0) : g.colors[p]
         ],
   title = (x) => sites[x]?.[0],
   mine = () => g.turn === g.p;
