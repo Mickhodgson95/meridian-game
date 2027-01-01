@@ -564,7 +564,6 @@ function pick(x) {
     near[i].includes(x)
   ) {
     j = x;
-    if (occupying) request("move", { k: 0 });
   } else {
     i = own ? x : undefined;
     j = undefined;
@@ -583,6 +582,7 @@ function pick(x) {
 function panel() {
   releaseStep();
   let { phase: h, p, turn, names, pool, dice } = g;
+  if (h === "Occupy" && mine() && j != null) h = "Attack";
   const count = (x) => title(x) + " (" + g.a[x] + ")";
   let a =
     i != null
