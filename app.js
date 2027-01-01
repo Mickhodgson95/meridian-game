@@ -1,6 +1,6 @@
 import { tradeValue, tradeOptions } from "./cards.js";
 import { adjust, limits, attackSupport } from "./troops.js?v=hand-1";
-import { drawBoard, cardArt } from "./board.js?v=piece-1";
+import { drawBoard, cardArt } from "./board.js?v=watch-1";
 import { sites, near, zones, bonus } from "./map.js?v=photo-1";
 navigator.serviceWorker?.register("./sw.js");
 const $ = (s) => document.querySelector(s),
@@ -382,10 +382,28 @@ async function request(op = "sync", data = {}) {
     if (op !== "sync") busy = false;
   }
 }
-setInterval(() => {
-  if (who && !busy && !document.hidden) request();
-}, 2200);
+// Wait for a slow sync instead of repeatedly invalidating its response.
+async function poll() {
+  try {
+    if (who && !busy && !document.hidden) await request();
+  } finally {
+    setTimeout(
+      poll,
+      g && !mine() && ["Attack", "Occupy"].includes(g.phase) ? 950 : 2200,
+    );
+  }
+}
+setTimeout(poll, 2200);
 function render() {
+  const previousFeed = chat && $(".feed");
+  const reading =
+    previousFeed &&
+    previousFeed.scrollHeight -
+      previousFeed.clientHeight -
+      previousFeed.scrollTop >
+      40
+      ? previousFeed.scrollTop
+      : null;
   const focusChat = chat && document.activeElement?.id === "msg";
   const cursor = focusChat ? $("#msg").selectionStart : null;
   if ($(".map")) scroll = [$(".map").scrollLeft, $(".map").scrollTop];
@@ -419,6 +437,7 @@ function render() {
   if (h === "Lobby") {
     main.innerHTML += `<div class=hero><div class=globe><small>Invite with code</small><h1>${code}</h1>${btn("invite", "Invite", true)}</div><div class="sidebar"><section class="gameTools"><h2>Lobby · ${names.length}/6</h2>${names.map((n, x) => "<p>" + n + (x ? "" : " · Host") + "</p>").join("")}${p ? "Waiting for the host" : names.length > 1 ? btn("start", "Assign territories", true) : "Waiting for another player"}</section></div></div>`;
     sidebar(focusChat, cursor);
+    if (reading !== null) $(".feed").scrollTop = reading;
     return;
   }
   let active = !["Roll", "Setup", "Victory"].includes(h);
@@ -429,6 +448,7 @@ function render() {
   panel();
   cards();
   sidebar(focusChat, cursor);
+  if (reading !== null) $(".feed").scrollTop = reading;
 }
 const mobileZoom = matchMedia("(pointer: coarse)");
 mobileZoom.addEventListener("change", () => {
@@ -436,6 +456,11 @@ mobileZoom.addEventListener("change", () => {
   scroll = [0, 0];
   if ($(".map")) board();
 });
+function watchedAttack() {
+  return !mine() && ["Attack", "Occupy"].includes(g.phase) && g.dice
+    ? g.dice.slice(2, 4)
+    : null;
+}
 function board() {
   const m = $(".map");
   const attacking = i != null && (g.phase === "Attack" || g.phase === "Occupy");
@@ -446,7 +471,19 @@ function board() {
           : [],
       )
     : null;
-  m.innerHTML = drawBoard(sites, g, color, i, j, zoom, targets);
+  const watching = watchedAttack();
+  m.innerHTML = watching
+    ? drawBoard(
+        sites,
+        g,
+        color,
+        watching[0],
+        watching[1],
+        zoom,
+        new Set([watching[1]]),
+        true,
+      )
+    : drawBoard(sites, g, color, i, j, zoom, targets);
   highlightBonus();
   m.scrollTo(...scroll);
   let start;
@@ -626,6 +663,9 @@ function panel() {
         (g.canResumeAttack ? btn("resumeAttack", "Back to attacks") : "") +
         btn("end", "End turn", true);
   }
+  const watching = watchedAttack();
+  if (watching)
+    t += `<h3 class="battlePath"><span>${title(watching[0])}</span> → <span>${title(watching[1])}</span></h3>`;
   if (dice && h !== "Fortify")
     t +=
       '<div class="results">' +
@@ -735,11 +775,18 @@ function sidebar(focus = false, cursor = null) {
 function feed() {
   const f = $(".feed");
   if (!f || !chat) return;
+  const self = g.names[g.p];
+  const others = g.names.filter((n) => n !== self);
+  const palette = ["#7dbaff", "#80d5a3", "#f4a0c7", "#bca7ff", "#7fd9e6"];
   const html =
     g.chat
-      .map(([n, m]) => "<div><b>" + esc(n) + "</b> " + esc(m) + "</div>")
+      .map(
+        ([n, m]) =>
+          `<p class="chat-message${n === self ? " own-message" : ""}"><b style="color:${n === self ? "#ffcf42" : palette[others.indexOf(n)] || "#ddd"}">${esc(n)}</b><span>${esc(m)}</span></p>`,
+      )
       .join("") || "<p>No messages yet.</p>";
-  if (f.innerHTML === html) return;
+  if (f._messages === html) return;
+  f._messages = html;
   const follow = f.scrollHeight - f.scrollTop - f.clientHeight < 40;
   f.innerHTML = html;
   if (follow) f.scrollTop = f.scrollHeight;

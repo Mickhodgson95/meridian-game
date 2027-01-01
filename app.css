@@ -212,10 +212,6 @@ form input {
   overflow: auto;
   overflow-wrap: anywhere;
 }
-.feed div {
-  padding: 10px;
-  border-bottom: 1px solid var(--line);
-}
 .bar {
   margin: 0 0 10px;
   gap: 6px;
@@ -516,12 +512,41 @@ button.gameCard[aria-pressed="true"] {
   margin: 14px 0;
   border-block: 1px solid var(--line);
 }
-#roomChat .feed div {
-  line-height: 1.5;
-  padding: 10px 0;
+#roomChat .feed {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 10px 3px;
 }
-#roomChat .feed b {
-  color: var(--lime);
+.chat-message {
+  flex: none;
+  align-self: flex-start;
+  max-width: 90%;
+  margin: 0;
+  padding: 6px 12px;
+  border: 1px solid #50616b;
+  border-radius: 16px;
+  line-height: 1.45;
+  background: #172c36;
+}
+.own-message {
+  align-self: flex-end;
+  text-align: right;
+  background: #213945;
+}
+.chat-message b {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 12px;
+}
+.chat-message span {
+  white-space: pre-wrap;
+}
+.battlePath span:first-child {
+  color: #ffbf39;
+}
+.battlePath span:last-child {
+  color: #56e6ff;
 }
 #chatForm {
   display: flex;

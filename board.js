@@ -97,7 +97,16 @@ const compass = Array.from(
   (_, k) =>
     `<path transform="rotate(${45 * k})" d="M-6 0L0 -${k % 2 ? 28 : 43}L6 0Z" fill="#563c28"/><path transform="rotate(${45 * k})" d="M0 0V-${k % 2 ? 28 : 43}L6 0Z" fill="#f9e6bb"/>`,
 ).join("");
-export function drawBoard(sites, g, color, i, j, zoom, targets) {
+export function drawBoard(
+  sites,
+  g,
+  color,
+  i,
+  j,
+  zoom,
+  targets,
+  watching = false,
+) {
   const lands = [],
     routes = [],
     markers = [],
@@ -108,6 +117,12 @@ export function drawBoard(sites, g, color, i, j, zoom, targets) {
     lands.push(
       `<path id="region${x}" d="${paths[x]}" fill="${palette[zone]}" stroke="#493926" stroke-width="1.8"/><clipPath id="clip${x}"><use href="#region${x}"/></clipPath><g class="land" data-x="${x}" clip-path="url(#clip${x})"><use href="#region${x}" style="fill:transparent" pointer-events="all"/><path d="${paths[x]}" fill="url(#wash)" stroke="${g.o[x] < 0 ? "#594736" : owner}" stroke-width="${g.o[x] < 0 ? 2 : 8}"/><path d="${paths[x]}" fill="none" stroke="#40352a" stroke-width="1.6"/></g>`,
     );
+    if (watching && active) {
+      const ink = x === i ? "#ffbf39" : "#56e6ff";
+      focus.push(
+        `<g class="battleHighlight" data-battle="${x === i ? "from" : "to"}"><path d="${paths[x]}" fill="none" stroke="#152333" stroke-width="8"/><path d="${paths[x]}" fill="${ink}" fill-opacity=".35" stroke="${ink}" stroke-width="5"/></g>`,
+      );
+    }
     for (const y of edges) {
       const neighbor = i === x ? y : i === y ? x : null;
       if (targets && neighbor != null && !targets.has(neighbor)) continue;
@@ -138,7 +153,7 @@ export function drawBoard(sites, g, color, i, j, zoom, targets) {
           ? [words[0], words.slice(1).join(" ")]
           : [name];
     markers.push(
-      `<g class="node" data-x="${x}" transform="translate(${a} ${b})"><title>${name}</title>${active ? '<circle r="20" fill="#ffee6c" stroke="#282016" stroke-width="2"/>' : ""}${g.o[x] >= 0 ? `<use href="#reserve-piece" x="-25" y="-22" width="13" height="37" color="${owner}" style="filter:drop-shadow(0 0 1px #fff7da) drop-shadow(0 1px 1px #251506)"/>` : ""}<circle r="14" fill="${owner}" stroke="#22201d" stroke-width="2"/><text y="5" fill="${numberInk(owner)}" font-size="14" font-weight="800">${g.a[x] ?? "?"}</text>${lines.map((line, k) => `<text y="${27 + k * 13}" font-family="Georgia,serif" font-weight="bold" font-size="13" fill="#241e17" stroke="#fff2ce" stroke-width="2.7" paint-order="stroke">${line}</text>`).join("")}</g>`,
+      `<g class="node" data-x="${x}" transform="translate(${a} ${b})"><title>${name}</title>${watching && active ? `<circle r="20" fill="${x === i ? "#ffbf39" : "#56e6ff"}" stroke="#152333" stroke-width="2"/>` : active ? '<circle r="20" fill="#ffee6c" stroke="#282016" stroke-width="2"/>' : ""}<circle r="14" fill="${owner}" stroke="#22201d" stroke-width="2"/><text y="5" fill="${numberInk(owner)}" font-size="14" font-weight="800">${g.a[x] ?? "?"}</text>${lines.map((line, k) => `<text y="${27 + k * 13}" font-family="Georgia,serif" font-weight="bold" font-size="13" fill="#241e17" stroke="#fff2ce" stroke-width="2.7" paint-order="stroke">${line}</text>`).join("")}</g>`,
     );
   });
   return `<svg width="${zoom * 100}%" viewBox="0 80 1280 780" text-anchor="middle" stroke-linejoin="round"><defs>
