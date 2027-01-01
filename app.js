@@ -324,9 +324,14 @@ async function request(op = "sync", data = {}) {
       dialog.close();
       draft = "";
     }
-    // Keep the next battle selected when the server confirms occupation.
+    // A first roll after conquest confirms occupation and starts the next battle.
+    // Consecutive wins change the occupied pair without changing the phase.
+    const newConquest =
+      old?.phase === "Occupy" &&
+      g?.phase === "Occupy" &&
+      (old.pair[0] !== g.pair[0] || old.pair[1] !== g.pair[1]);
     const nextBattle =
-      op === "move" &&
+      op === "attack" &&
       old?.phase === "Occupy" &&
       g?.phase === "Attack" &&
       oldCode === code &&
@@ -336,6 +341,7 @@ async function request(op = "sync", data = {}) {
       i != null &&
       g.o[i] === g.p;
     if (
+      newConquest ||
       old?.p !== g?.p ||
       old?.phase !== g?.phase ||
       old?.round !== g?.round ||
